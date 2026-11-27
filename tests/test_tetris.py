@@ -1448,5 +1448,185 @@ class TestStage16AudioAndChiptune(unittest.TestCase):
             pygame.quit()
 
 
+class TestStage17MenusAndSettingsUI(unittest.TestCase):
+    def setUp(self):
+        self._orig_uniform = tetris_main.USE_UNIFORM_PIECE_COLOR
+        self._orig_anim = tetris_main.LINE_CLEAR_ANIMATION_ENABLED
+        self._orig_ghost = tetris_main.GHOST_PIECE_ENABLED
+
+    def tearDown(self):
+        tetris_main.USE_UNIFORM_PIECE_COLOR = self._orig_uniform
+        tetris_main.config.USE_UNIFORM_PIECE_COLOR = self._orig_uniform
+        tetris_main.LINE_CLEAR_ANIMATION_ENABLED = self._orig_anim
+        tetris_main.config.LINE_CLEAR_ANIMATION_ENABLED = self._orig_anim
+        tetris_main.GHOST_PIECE_ENABLED = self._orig_ghost
+        tetris_main.config.GHOST_PIECE_ENABLED = self._orig_ghost
+        tetris_main.clear_font_cache()
+
+    def test_title_settings_and_keybinds_screens_render_inside_window(self):
+        from tetris.config import Settings
+
+        pygame.init()
+        try:
+            surface = pygame.Surface(
+                (tetris_main.screen_width, tetris_main.screen_height)
+            )
+            win_rect = surface.get_rect()
+            settings = Settings()
+
+            t_rect, t_items, t_footer = tetris_main.draw_title_screen(surface, 0)
+            self.assertTrue(win_rect.contains(t_rect))
+            self.assertEqual(len(t_items), 3)
+            self.assertTrue(win_rect.contains(t_footer))
+
+            s_rect, s_rows, s_footer = tetris_main.draw_settings_screen(
+                surface, settings, 4
+            )
+            self.assertTrue(win_rect.contains(s_rect))
+            self.assertTrue(all(win_rect.contains(r) for r in s_rows))
+            self.assertTrue(win_rect.contains(s_footer))
+
+            k_rect, k_rows, k_footer = tetris_main.draw_keybinds_screen(
+                surface, settings, selected_row=0, selected_col=1, listening=True
+            )
+            self.assertTrue(win_rect.contains(k_rect))
+            self.assertTrue(all(win_rect.contains(r) for r in k_rows))
+            self.assertTrue(win_rect.contains(k_footer))
+        finally:
+            tetris_main.clear_font_cache()
+            pygame.quit()
+
+    def test_settings_menu_updates_values_and_persists(self):
+        from tetris.audio import AudioManager
+        from tetris.config import Settings
+
+        pygame.init()
+        try:
+            win = pygame.display.set_mode(
+                (tetris_main.screen_width, tetris_main.screen_height)
+            )
+            settings = Settings(music_volume=0.5, sfx_volume=0.5, muted=False)
+            audio_mgr = AudioManager(init_mixer=False)
+
+            with tempfile.TemporaryDirectory() as tmpdir:
+                save_path = Path(tmpdir) / "settings.json"
+                # Row 0: toggle uniform color (Enter) -> False
+                # Down x4 -> Row 4 (music_volume): Right (+0.1 -> 0.6)
+                # Down -> Row 5 (sfx_volume): Left (-0.1 -> 0.4)
+                # Esc -> save & exit
+                frames = [
+                    [pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN, mod=0)],
+                    [
+                        pygame.event.Event(pygame.KEYDOWN, key=pygame.K_DOWN, mod=0),
+                        pygame.event.Event(pygame.KEYDOWN, key=pygame.K_DOWN, mod=0),
+                        pygame.event.Event(pygame.KEYDOWN, key=pygame.K_DOWN, mod=0),
+                        pygame.event.Event(pygame.KEYDOWN, key=pygame.K_DOWN, mod=0),
+                        pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RIGHT, mod=0),
+                    ],
+                    [
+                        pygame.event.Event(pygame.KEYDOWN, key=pygame.K_DOWN, mod=0),
+                        pygame.event.Event(pygame.KEYDOWN, key=pygame.K_LEFT, mod=0),
+                    ],
+                    [pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE, mod=0)],
+                ]
+                with mock.patch.object(pygame.event, "get", side_effect=frames):
+                    keep_running = tetris_main.run_settings_menu(
+                        win, settings, audio_manager=audio_mgr, save_path=save_path
+                    )
+
+                self.assertTrue(keep_running)
+                loaded = Settings.load(save_path)
+                self.assertFalse(loaded.use_uniform_piece_color)
+                self.assertAlmostEqual(loaded.music_volume, 0.6)
+                self.assertAlmostEqual(loaded.sfx_volume, 0.4)
+                self.assertAlmostEqual(audio_mgr.music_volume, 0.6)
+                self.assertAlmostEqual(audio_mgr.sfx_volume, 0.4)
+        finally:
+            tetris_main.clear_font_cache()
+            pygame.quit()
+
+    def test_keybinds_menu_rebinds_alternative_and_clears_with_backspace(self):
+        from tetris.config import Settings
+
+        pygame.init()
+        try:
+            win = pygame.display.set_mode(
+                (tetris_main.screen_width, tetris_main.screen_height)
+            )
+            settings = Settings()
+            # Row 0 (move_left), move right to Alternative col, Enter -> press 'j',
+            # then Esc to exit
+            frames = [
+                [
+                    pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RIGHT, mod=0),
+                    pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN, mod=0),
+                ],
+                [pygame.event.Event(pygame.KEYDOWN, key=pygame.K_j, mod=0)],
+                [pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE, mod=0)],
+            ]
+            with mock.patch.object(pygame.event, "get", side_effect=frames):
+                ok = tetris_main.run_keybinds_menu(win, settings)
+            self.assertTrue(ok)
+            self.assertTrue(settings.matches("move_left", pygame.K_LEFT))
+            self.assertTrue(settings.matches("move_left", pygame.K_j))
+            self.assertFalse(settings.matches("move_left", pygame.K_a))
+
+            # Clear alternative with Backspace
+            frames_clear = [
+                [
+                    pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RIGHT, mod=0),
+                    pygame.event.Event(pygame.KEYDOWN, key=pygame.K_BACKSPACE, mod=0),
+                    pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE, mod=0),
+                ]
+            ]
+            with mock.patch.object(pygame.event, "get", side_effect=frames_clear):
+                ok2 = tetris_main.run_keybinds_menu(win, settings)
+            self.assertTrue(ok2)
+            self.assertEqual(settings.keybinds["move_left"], ["left", None])
+        finally:
+            tetris_main.clear_font_cache()
+            pygame.quit()
+
+    def test_custom_keybind_works_in_gameplay_and_pause_menu_main_menu_option(self):
+        from tetris.config import Settings
+
+        pygame.init()
+        try:
+            win = pygame.display.set_mode(
+                (tetris_main.screen_width, tetris_main.screen_height)
+            )
+            settings = Settings()
+            settings.set_keybind("move_left", 1, pygame.K_j)
+
+            p_cur = tetris_main.Piece(5, 5, tetris_shapes.O)
+            next_q = [tetris_main.Piece(5, 0, tetris_shapes.I) for _ in range(3)]
+
+            # Frame 1: Press custom alt key 'j' -> moves piece left to x=4
+            # Frame 2: Pause -> Down x3 to "Main Menu" -> Enter (returns True, not quit!)
+            frames = [
+                [pygame.event.Event(pygame.KEYDOWN, key=pygame.K_j, mod=0)],
+                [
+                    pygame.event.Event(pygame.KEYDOWN, key=pygame.K_p, mod=0),
+                    pygame.event.Event(pygame.KEYDOWN, key=pygame.K_DOWN, mod=0),
+                    pygame.event.Event(pygame.KEYDOWN, key=pygame.K_DOWN, mod=0),
+                    pygame.event.Event(pygame.KEYDOWN, key=pygame.K_DOWN, mod=0),
+                    pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN, mod=0),
+                ],
+            ]
+            mock_clock = mock.MagicMock()
+            mock_clock.tick.return_value = 16
+            with mock.patch.object(pygame.time, "Clock", return_value=mock_clock), \
+                 mock.patch.object(pygame.event, "get", side_effect=frames), \
+                 mock.patch.object(tetris_main, "update_score"), \
+                 mock.patch.object(tetris_main, "get_shape", side_effect=[p_cur, *next_q]):
+                returned_to_menu = tetris_main.main(win, settings=settings)
+
+            self.assertTrue(returned_to_menu)
+            self.assertEqual(p_cur.x, 4)
+        finally:
+            tetris_main.clear_font_cache()
+            pygame.quit()
+
+
 if __name__ == "__main__":
     unittest.main()

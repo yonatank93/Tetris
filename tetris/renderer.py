@@ -254,14 +254,64 @@ def draw_ghost_piece(surface, ghost_positions, color):
             pygame.draw.rect(surface, outline_color, rect, 2)
 
 
-def draw_controls_guide(
-    surface, top_y, animation_enabled=None, ghost_enabled=None
+def _build_controls_rows(
+    settings=None,
+    animation_enabled=None,
+    ghost_enabled=None,
+    muted=None,
 ):
+    if settings is not None:
+        anim_on = settings.line_clear_animation if animation_enabled is None else animation_enabled
+        ghost_on = settings.ghost_piece if ghost_enabled is None else ghost_enabled
+        is_muted = settings.muted if muted is None else muted
+        move_keys = (
+            f"{settings.format_keybind('move_left')}, "
+            f"{settings.format_keybind('move_right')}"
+        )
+        # Keep Move compact when default arrow+WASD
+        if (
+            settings.keybinds.get("move_left") == ["left", "a"]
+            and settings.keybinds.get("move_right") == ["right", "d"]
+        ):
+            move_keys = "Left/Right, A/D"
+        return [
+            (move_keys, "Move"),
+            (settings.format_keybind("soft_drop"), "Soft Drop"),
+            (settings.format_keybind("rotate_cw"), "Rotate CW"),
+            (settings.format_keybind("rotate_ccw"), "Rotate CCW"),
+            (settings.format_keybind("hard_drop"), "Hard Drop"),
+            (settings.format_keybind("hold"), "Hold"),
+            (settings.format_keybind("pause"), "Pause"),
+            (settings.format_keybind("restart"), "Restart"),
+            (settings.format_keybind("toggle_colors"), "Colors"),
+            (settings.format_keybind("toggle_animation"), "Anim: On" if anim_on else "Anim: Off"),
+            (settings.format_keybind("toggle_ghost"), "Ghost: On" if ghost_on else "Ghost: Off"),
+            (settings.format_keybind("toggle_mute"), "Audio: Off" if is_muted else "Audio: On"),
+        ]
+
     if animation_enabled is None:
         animation_enabled = config.LINE_CLEAR_ANIMATION_ENABLED
     if ghost_enabled is None:
         ghost_enabled = config.GHOST_PIECE_ENABLED
 
+    rows = []
+    for key_text, action_text in CONTROLS_GUIDE:
+        if key_text == "V":
+            action_text = "Anim: On" if animation_enabled else "Anim: Off"
+        elif key_text == "G":
+            action_text = "Ghost: On" if ghost_enabled else "Ghost: Off"
+        rows.append((key_text, action_text))
+    return rows
+
+
+def draw_controls_guide(
+    surface,
+    top_y,
+    animation_enabled=None,
+    ghost_enabled=None,
+    settings=None,
+    muted=None,
+):
     left_margin = 24
     right_margin = config.top_left_x - 24
     left_panel_center_x = config.top_left_x / 2
@@ -280,14 +330,17 @@ def draw_controls_guide(
         top_y + 8,
     )
 
+    rows = _build_controls_rows(
+        settings=settings,
+        animation_enabled=animation_enabled,
+        ghost_enabled=ghost_enabled,
+        muted=muted,
+    )
+
     row_font = get_font(15)
     row_y = heading_rect.bottom + 6
     row_rects = []
-    for key_text, action_text in CONTROLS_GUIDE:
-        if key_text == "V":
-            action_text = "Anim: On" if animation_enabled else "Anim: Off"
-        elif key_text == "G":
-            action_text = "Ghost: On" if ghost_enabled else "Ghost: Off"
+    for key_text, action_text in rows:
         key_label = row_font.render(key_text, 1, (135, 206, 250))
         action_label = row_font.render(action_text, 1, (215, 215, 215))
 
@@ -314,6 +367,8 @@ def draw_window(
     ghost_enabled=None,
     level=1,
     lines=0,
+    settings=None,
+    muted=None,
 ):
     surface.fill((0, 0, 0))
 
@@ -398,6 +453,8 @@ def draw_window(
         stats_bottom + 12,
         animation_enabled=animation_enabled,
         ghost_enabled=ghost_enabled,
+        settings=settings,
+        muted=muted,
     )
 
     draw_grid(surface, grid)
@@ -438,32 +495,44 @@ def draw_window(
     }
 
 
-def draw_pause_overlay(surface):
+def draw_pause_overlay(surface, selected_index=0):
     overlay = pygame.Surface((config.play_width, config.play_height), pygame.SRCALPHA)
-    overlay.fill((0, 0, 0, 185))
+    overlay.fill((0, 0, 0, 195))
     surface.blit(overlay, (config.top_left_x, config.top_left_y))
 
     center_x = config.top_left_x + config.play_width / 2
     center_y = config.top_left_y + config.play_height / 2
 
-    title_font = get_font(44, bold=True)
-    hint_font = get_font(20)
+    title_font = get_font(42, bold=True)
+    item_font = get_font(22, bold=True)
+    hint_font = get_font(15)
 
     title_label = title_font.render("PAUSED", 1, (255, 255, 255))
-    title_rect = title_label.get_rect(center=(int(center_x), int(center_y - 50)))
+    title_rect = title_label.get_rect(center=(int(center_x), int(center_y - 125)))
     surface.blit(title_label, title_rect)
 
-    hints = ["P / Esc : Resume", "R : Restart", "Q : Quit"]
-    hint_rects = []
-    hint_y = title_rect.bottom + 18
-    for text in hints:
-        rect = draw_centered_text(
-            surface, text, hint_font, (215, 215, 215), center_x, hint_y
-        )
-        hint_rects.append(rect)
-        hint_y = rect.bottom + 8
+    options = ("Resume", "Restart", "Settings", "Main Menu", "Quit")
+    item_rects = []
+    item_y = title_rect.bottom + 24
+    for idx, label_text in enumerate(options):
+        is_sel = idx == selected_index
+        text = f"> {label_text} <" if is_sel else label_text
+        color = (135, 206, 250) if is_sel else (210, 210, 210)
+        rect = draw_centered_text(surface, text, item_font, color, center_x, item_y)
+        item_rects.append(rect)
+        item_y = rect.bottom + 12
 
-    combined_hint_rect = hint_rects[0].unionall(hint_rects[1:])
+    hint_rect = draw_centered_text(
+        surface,
+        "Enter: Select  |  Q: Quit",
+        hint_font,
+        (150, 150, 150),
+        center_x,
+        item_y + 12,
+    )
+    item_rects.append(hint_rect)
+
+    combined_hint_rect = item_rects[0].unionall(item_rects[1:])
     return title_rect, combined_hint_rect
 
 
