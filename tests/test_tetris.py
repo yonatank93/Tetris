@@ -1250,5 +1250,80 @@ class TestStage13GhostAndWallKicks(unittest.TestCase):
             pygame.quit()
 
 
+class TestStage14BagAndHold(unittest.TestCase):
+    def tearDown(self):
+        tetris_main.clear_font_cache()
+
+    def test_seven_bag_deals_all_seven_shapes_every_bag(self):
+        import random
+
+        bag = tetris_main.SevenBagRandomizer(rng=random.Random(42))
+        for _ in range(5):
+            drawn = [bag.next_shape() for _ in range(7)]
+            self.assertEqual(len(drawn), 7)
+            for shape_template in tetris_shapes.shapes:
+                self.assertIn(shape_template, drawn)
+
+    def test_hold_piece_swaps_once_per_drop_and_resets_position_rotation(self):
+        p_cur = tetris_main.Piece(2, 10, tetris_shapes.T)
+        p_cur.rotation = 2
+        p_n1 = tetris_main.Piece(5, 0, tetris_shapes.I)
+        p_n2 = tetris_main.Piece(5, 0, tetris_shapes.O)
+        p_n3 = tetris_main.Piece(5, 0, tetris_shapes.L)
+        p_extra = tetris_main.Piece(5, 0, tetris_shapes.S)
+        queue = [p_n1, p_n2, p_n3]
+
+        # First hold: current T stashed (reset to 5,0,rot=0), I popped from queue
+        cur, held, swapped = tetris_main.hold_current_piece(
+            p_cur, None, queue, True, shape_fn=lambda: p_extra
+        )
+        self.assertTrue(swapped)
+        self.assertIs(cur, p_n1)
+        self.assertIs(held.shape, tetris_shapes.T)
+        self.assertEqual((held.x, held.y, held.rotation), (5, 0, 0))
+        self.assertEqual(queue, [p_n2, p_n3, p_extra])
+
+        # Second hold before lock (can_hold=False) is ignored
+        cur2, held2, swapped2 = tetris_main.hold_current_piece(
+            cur, held, queue, False, shape_fn=lambda: p_extra
+        )
+        self.assertFalse(swapped2)
+        self.assertIs(cur2, cur)
+        self.assertIs(held2, held)
+
+        # Next hold after lock swaps current I with held T without touching queue
+        cur3, held3, swapped3 = tetris_main.hold_current_piece(
+            cur, held, queue, True, shape_fn=lambda: p_extra
+        )
+        self.assertTrue(swapped3)
+        self.assertIs(cur3.shape, tetris_shapes.T)
+        self.assertIs(held3.shape, tetris_shapes.I)
+        self.assertEqual(queue, [p_n2, p_n3, p_extra])
+
+    def test_hold_box_renders_above_next_shapes_without_overlap(self):
+        pygame.init()
+        try:
+            surface = pygame.Surface(
+                (tetris_main.screen_width, tetris_main.screen_height)
+            )
+            right_edge = tetris_main.top_left_x + tetris_main.play_width
+            held = tetris_main.Piece(5, 0, tetris_shapes.T)
+            next_q = [tetris_main.Piece(5, 0, tetris_shapes.I) for _ in range(3)]
+
+            h_head, h_box, h_rects = tetris_main.draw_hold_piece(held, surface, True)
+            n_head, n_rects = tetris_main.draw_next_shapes(next_q, surface)
+
+            self.assertGreater(h_box.left, right_edge)
+            self.assertLess(h_box.right, tetris_main.screen_width)
+            self.assertEqual(len(h_rects), 4)
+            self.assertLess(h_box.bottom, n_head.top)
+            for piece_rects in n_rects:
+                for rect in piece_rects:
+                    self.assertLess(rect.bottom, tetris_main.screen_height)
+        finally:
+            tetris_main.clear_font_cache()
+            pygame.quit()
+
+
 if __name__ == "__main__":
     unittest.main()

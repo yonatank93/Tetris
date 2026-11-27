@@ -69,8 +69,33 @@ def check_lost(positions):
     return False
 
 
+class SevenBagRandomizer:
+    def __init__(self, rng=None):
+        self._rng = rng if rng is not None else random
+        self._bag = []
+
+    def reset(self):
+        self._bag = []
+
+    def next_shape(self):
+        if not self._bag:
+            self._bag = list(shapes)
+            self._rng.shuffle(self._bag)
+        return self._bag.pop()
+
+    def next_piece(self):
+        return Piece(5, 0, self.next_shape())
+
+
+_DEFAULT_BAG = SevenBagRandomizer()
+
+
+def reset_bag():
+    _DEFAULT_BAG.reset()
+
+
 def get_shape():
-    return Piece(5, 0, random.choice(shapes))
+    return _DEFAULT_BAG.next_piece()
 
 
 def create_next_pieces(count=config.NEXT_PIECES_COUNT, shape_fn=None):
@@ -83,6 +108,20 @@ def pop_next_piece(next_pieces, shape_fn=None):
     piece = next_pieces.pop(0)
     next_pieces.append(factory())
     return piece
+
+
+def hold_current_piece(
+    current_piece, held_piece, next_pieces, can_hold, shape_fn=None
+):
+    if not can_hold or current_piece is None:
+        return current_piece, held_piece, False
+
+    new_held = Piece(5, 0, current_piece.shape)
+    if held_piece is None:
+        new_current = pop_next_piece(next_pieces, shape_fn=shape_fn)
+    else:
+        new_current = Piece(5, 0, held_piece.shape)
+    return new_current, new_held, True
 
 
 class KeyRepeat:

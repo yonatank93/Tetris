@@ -45,6 +45,7 @@ try:
     from .engine import (
         KeyRepeat,
         Piece,
+        SevenBagRandomizer,
         apply_line_clear_animation,
         check_lost,
         clear_rows,
@@ -55,7 +56,9 @@ try:
         get_piece_color,
         get_shape,
         hard_drop,
+        hold_current_piece,
         remove_and_shift_rows,
+        reset_bag,
         try_move_piece,
         try_rotate_piece,
         update_fall_speed,
@@ -68,6 +71,7 @@ try:
         draw_centered_text,
         draw_controls_guide,
         draw_grid,
+        draw_hold_piece,
         draw_main_menu,
         draw_next_shape,
         draw_next_shapes,
@@ -122,6 +126,7 @@ except ImportError:
     from engine import (
         KeyRepeat,
         Piece,
+        SevenBagRandomizer,
         apply_line_clear_animation,
         check_lost,
         clear_rows,
@@ -132,7 +137,9 @@ except ImportError:
         get_piece_color,
         get_shape,
         hard_drop,
+        hold_current_piece,
         remove_and_shift_rows,
+        reset_bag,
         try_move_piece,
         try_rotate_piece,
         update_fall_speed,
@@ -145,6 +152,7 @@ except ImportError:
         draw_centered_text,
         draw_controls_guide,
         draw_grid,
+        draw_hold_piece,
         draw_main_menu,
         draw_next_shape,
         draw_next_shapes,
@@ -173,13 +181,19 @@ def is_quit_shortcut(event, allow_plain_q=False):
     return allow_plain_q
 
 
-def toggle_color_mode(current_piece, next_pieces, locked_positions=None):
+def toggle_color_mode(
+    current_piece, next_pieces, locked_positions=None, held_piece=None
+):
     global USE_UNIFORM_PIECE_COLOR
     USE_UNIFORM_PIECE_COLOR = not USE_UNIFORM_PIECE_COLOR
     config.USE_UNIFORM_PIECE_COLOR = USE_UNIFORM_PIECE_COLOR
     if current_piece is not None:
         current_piece.color = get_piece_color(
             current_piece.shape, use_uniform=USE_UNIFORM_PIECE_COLOR
+        )
+    if held_piece is not None:
+        held_piece.color = get_piece_color(
+            held_piece.shape, use_uniform=USE_UNIFORM_PIECE_COLOR
         )
     for piece in next_pieces:
         piece.color = get_piece_color(piece.shape, use_uniform=USE_UNIFORM_PIECE_COLOR)
@@ -207,6 +221,7 @@ def main(win):
     config.USE_UNIFORM_PIECE_COLOR = USE_UNIFORM_PIECE_COLOR
     config.LINE_CLEAR_ANIMATION_ENABLED = LINE_CLEAR_ANIMATION_ENABLED
     config.GHOST_PIECE_ENABLED = GHOST_PIECE_ENABLED
+    reset_bag()
 
     last_score = max_score()
     locked_positions = {}
@@ -220,6 +235,8 @@ def main(win):
     clear_anim_elapsed = 0
     current_piece = get_shape()
     next_pieces = create_next_pieces()
+    held_piece = None
+    can_hold = True
     clock = pygame.time.Clock()
     fall_time = 0
     fall_speed = 1.0
@@ -261,10 +278,13 @@ def main(win):
                     if score > last_score:
                         update_score(score)
                         last_score = max_score()
+                    reset_bag()
                     locked_positions = {}
                     grid = create_grid(locked_positions)
                     current_piece = get_shape()
                     next_pieces = create_next_pieces()
+                    held_piece = None
+                    can_hold = True
                     change_piece = False
                     paused = False
                     clearing_rows = []
@@ -279,7 +299,9 @@ def main(win):
                     continue
 
                 if event.key == pygame.K_c:
-                    toggle_color_mode(current_piece, next_pieces, locked_positions)
+                    toggle_color_mode(
+                        current_piece, next_pieces, locked_positions, held_piece
+                    )
                     continue
 
                 if event.key == pygame.K_v:
@@ -289,6 +311,7 @@ def main(win):
                         clearing_rows = []
                         clear_anim_elapsed = 0
                         current_piece = pop_next_piece(next_pieces)
+                        can_hold = True
                         fall_time = 0
                         grid = create_grid(locked_positions)
                     continue
@@ -323,6 +346,18 @@ def main(win):
                     fall_time = 0
                     change_piece = True
                     down_repeat.release()
+                elif event.key in (pygame.K_LSHIFT, pygame.K_RSHIFT, pygame.K_h):
+                    current_piece, held_piece, swapped = hold_current_piece(
+                        current_piece,
+                        held_piece,
+                        next_pieces,
+                        can_hold,
+                        shape_fn=get_shape,
+                    )
+                    if swapped:
+                        can_hold = False
+                        fall_time = 0
+                        down_repeat.release()
 
             elif event.type == pygame.KEYUP:
                 if event.key in (pygame.K_LEFT, pygame.K_a):
@@ -343,6 +378,7 @@ def main(win):
                     clearing_rows = []
                     clear_anim_elapsed = 0
                     current_piece = pop_next_piece(next_pieces)
+                    can_hold = True
                     fall_time = 0
                     grid = create_grid(locked_positions)
 
@@ -402,6 +438,7 @@ def main(win):
                 else:
                     score += remove_and_shift_rows(locked_positions, full_rows) * 10
                     current_piece = pop_next_piece(next_pieces)
+                    can_hold = True
 
         draw_window(
             win,
@@ -413,6 +450,7 @@ def main(win):
             ghost_color=ghost_color,
             ghost_enabled=GHOST_PIECE_ENABLED,
         )
+        draw_hold_piece(held_piece, win, can_hold=can_hold)
         draw_next_shapes(next_pieces, win)
         if paused:
             draw_pause_overlay(win)
