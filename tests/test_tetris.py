@@ -1708,5 +1708,56 @@ class TestStage20WebEngineAndCleanup(unittest.TestCase):
         self.assertIn("line_clear", s_done["events"])
 
 
+class TestStage21WebBundleAndWorkflow(unittest.TestCase):
+    def test_build_gh_pages_creates_self_contained_pyodide_bundle(self):
+        import zipfile
+        from scripts import build_gh_pages
+
+        repo_root = Path(__file__).resolve().parent.parent
+        workflow_path = repo_root / ".github" / "workflows" / "deploy-pages.yml"
+        self.assertTrue(workflow_path.exists())
+        self.assertIn(
+            "scripts/build_gh_pages.py", workflow_path.read_text(encoding="utf-8")
+        )
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_dir = Path(tmpdir) / "site"
+            build_gh_pages.build_site(out_dir)
+
+            for fname in (
+                "index.html",
+                "style.css",
+                "app.js",
+                "audio.js",
+                ".nojekyll",
+                "tetris_pkg.zip",
+            ):
+                self.assertTrue((out_dir / fname).is_file(), f"Missing {fname}")
+
+            # Extract zip into an isolated folder and verify it runs without pygame or repo root
+            extract_dir = Path(tmpdir) / "unpacked"
+            with zipfile.ZipFile(out_dir / "tetris_pkg.zip", "r") as zf:
+                zf.extractall(extract_dir)
+
+            code = (
+                "import json, sys; "
+                "sys.modules['pygame'] = None; "
+                f"sys.path.insert(0, {str(extract_dir)!r}); "
+                "from tetris import web_engine; "
+                "s = json.loads(web_engine.dispatch('init', '{}')); "
+                "assert len(s['grid']) == 20 and len(s['next_pieces']) == 3; "
+                "print('BUNDLE_OK')"
+            )
+            proc = subprocess.run(
+                [sys.executable, "-c", code],
+                cwd=str(extract_dir),
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("BUNDLE_OK", proc.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
