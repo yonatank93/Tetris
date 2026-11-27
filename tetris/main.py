@@ -1,3 +1,4 @@
+import argparse
 from pathlib import Path
 import json
 import random
@@ -623,7 +624,24 @@ def main_menu(win):  # *
     pygame.quit()
 
 
-def run_game():
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(
+        prog="tetris",
+        description="Play Tetris in Pygame.",
+    )
+    parser.add_argument(
+        "--multicolor",
+        action="store_true",
+        help="Use classic multi-color pieces instead of uniform color with outline.",
+    )
+    return parser.parse_args(argv)
+
+
+def run_game(argv=None):
+    global USE_UNIFORM_PIECE_COLOR
+    args = parse_args(argv)
+    if args.multicolor:
+        USE_UNIFORM_PIECE_COLOR = False
     pygame.init()
     win = pygame.display.set_mode((screen_width, screen_height))
     pygame.display.set_caption("Tetris")

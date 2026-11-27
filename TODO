@@ -8,5 +8,5 @@
   - [x] Move "Score" to the left column below "High Score"
 
 * TODO Packaging
-  - [ ] Add setup.py
-  - [ ] A way to start the game from command line
+  - [x] Add setup.py
+  - [x] A way to start the game from command line

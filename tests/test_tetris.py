@@ -1,4 +1,7 @@
+import ast
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -675,6 +678,54 @@ class TestStage7UniformColorAndOutline(unittest.TestCase):
         finally:
             tetris_main.clear_font_cache()
             pygame.quit()
+
+
+class TestStage8PackagingAndCLI(unittest.TestCase):
+    def test_setup_py_and_pyproject_define_package_and_console_script(self):
+        repo_root = Path(__file__).resolve().parent.parent
+        setup_path = repo_root / "setup.py"
+        pyproject_path = repo_root / "pyproject.toml"
+
+        self.assertTrue(setup_path.exists())
+        self.assertTrue(pyproject_path.exists())
+
+        setup_source = setup_path.read_text(encoding="utf-8")
+        # Valid Python syntax
+        ast.parse(setup_source)
+        self.assertIn("tetris=tetris.main:run_game", setup_source)
+        self.assertIn("screen.json", setup_source)
+        self.assertIn("scores.txt", setup_source)
+
+        pyproject_source = pyproject_path.read_text(encoding="utf-8")
+        self.assertIn("setuptools.build_meta", pyproject_source)
+
+    def test_cli_module_help_exits_cleanly(self):
+        repo_root = Path(__file__).resolve().parent.parent
+        proc = subprocess.run(
+            [sys.executable, "-m", "tetris", "--help"],
+            cwd=str(repo_root),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("usage: tetris", proc.stdout)
+        self.assertIn("--multicolor", proc.stdout)
+
+    def test_parse_args_and_run_game(self):
+        args_default = tetris_main.parse_args([])
+        self.assertFalse(args_default.multicolor)
+
+        args_multi = tetris_main.parse_args(["--multicolor"])
+        self.assertTrue(args_multi.multicolor)
+
+        with mock.patch.object(tetris_main, "main_menu") as mock_menu:
+            try:
+                tetris_main.run_game([])
+                mock_menu.assert_called_once()
+            finally:
+                tetris_main.clear_font_cache()
+                pygame.quit()
 
 
 if __name__ == "__main__":
