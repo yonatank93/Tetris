@@ -1432,24 +1432,29 @@ class TestStage16AudioAndChiptune(unittest.TestCase):
         self.assertTrue(tetris_main.parse_args(["--mute"]).mute)
 
     def test_audio_manager_initializes_under_dummy_driver(self):
+        from tetris import audio
         from tetris.audio import AudioManager
 
+        audio.pre_init_mixer()
         pygame.init()
         try:
             mgr = AudioManager(music_volume=0.4, sfx_volume=0.6, muted=False)
             self.assertTrue(mgr.available)
             mgr.start_music()
-            self.assertTrue(pygame.mixer.music.get_busy())
-            mgr.play_sfx("rotate")
+            self.assertTrue(mgr.is_music_playing())
+            # Playing many SFX must never interrupt the reserved music channel
+            for _ in range(20):
+                mgr.play_sfx("move")
+            self.assertTrue(mgr.is_music_playing())
             mgr.set_music_ducked(True)
             self.assertAlmostEqual(mgr._effective_music_volume(), 0.14)
             mgr.set_music_ducked(False)
             self.assertAlmostEqual(mgr._effective_music_volume(), 0.4)
-            # Watchdog restarts music automatically if stream stops unexpectedly
-            pygame.mixer.music.stop()
-            self.assertFalse(pygame.mixer.music.get_busy())
+            # Watchdog restarts music automatically if channel stops unexpectedly
+            mgr._music_channel.stop()
+            self.assertFalse(mgr.is_music_playing())
             mgr.ensure_music_playing()
-            self.assertTrue(pygame.mixer.music.get_busy())
+            self.assertTrue(mgr.is_music_playing())
             mgr.pause_music()
             mgr.unpause_music()
             mgr.toggle_mute()

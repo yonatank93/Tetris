@@ -33,6 +33,7 @@ NOTE_FREQS = {
     "E5": 659.25,
     "F5": 698.46,
     "G5": 783.99,
+    "Gs5": 830.61,
     "A5": 880.00,
     "C6": 1046.50,
 }
@@ -51,14 +52,14 @@ _KOROBEINIKI_LEAD = [
     ("B4", 1.0), ("B4", 0.5), ("C5", 0.5), ("D5", 1.0), ("E5", 1.0),
     ("C5", 1.0), ("A4", 1.0), ("A4", 1.0), ("R", 1.0),
     # Phrase B
-    ("E4", 2.0), ("C4", 2.0),
-    ("D4", 2.0), ("B3", 2.0),
-    ("C4", 2.0), ("A3", 2.0),
-    ("Gs3", 2.0), ("B3", 1.0), ("R", 1.0),
-    ("E4", 2.0), ("C4", 2.0),
-    ("D4", 2.0), ("B3", 2.0),
-    ("C4", 1.0), ("E4", 1.0), ("A4", 2.0),
-    ("Gs4", 2.0), ("E4", 1.0), ("B4", 1.0),
+    ("E5", 2.0), ("C5", 2.0),
+    ("D5", 2.0), ("B4", 2.0),
+    ("C5", 2.0), ("A4", 2.0),
+    ("Gs4", 2.0), ("B4", 1.0), ("R", 1.0),
+    ("E5", 2.0), ("C5", 2.0),
+    ("D5", 2.0), ("B4", 2.0),
+    ("C5", 1.0), ("E5", 1.0), ("A5", 2.0),
+    ("Gs5", 2.0), ("E5", 1.0), ("B4", 1.0),
 ]
 
 _KOROBEINIKI_BASS = [
@@ -228,14 +229,24 @@ def generate_sfx_wavs():
     }
 
 
+def pre_init_mixer():
+    """Pre-configure SDL_mixer before pygame.init() to match our synth format."""
+    try:
+        pygame.mixer.pre_init(
+            frequency=SAMPLE_RATE, size=-16, channels=1, buffer=2048
+        )
+    except pygame.error:
+        pass
+
+
 class AudioManager:
     def __init__(self, music_volume=0.5, sfx_volume=0.7, muted=False, init_mixer=True):
         self.music_volume = self._clamp(music_volume)
         self.sfx_volume = self._clamp(sfx_volume)
         self.muted = bool(muted)
         self.available = False
-        self._music_wav = None
-        self._music_loaded = False
+        self._music_sound = None
+        self._music_channel = None
         self._music_should_play = False
         self._music_paused = False
         self._music_ducked = False
@@ -252,22 +263,23 @@ class AudioManager:
         try:
             if not pygame.mixer.get_init():
                 pygame.mixer.init(
-                    frequency=SAMPLE_RATE, size=-16, channels=1, buffer=512
+                    frequency=SAMPLE_RATE, size=-16, channels=1, buffer=2048
                 )
-            self._music_wav = generate_korobeiniki_wav()
-            self._load_music_stream()
+            # Reserve Channel(0) exclusively for music; channels 1..15 handle SFX
+            pygame.mixer.set_num_channels(16)
+            pygame.mixer.set_reserved(1)
+            self._music_channel = pygame.mixer.Channel(0)
+
+            music_wav = generate_korobeiniki_wav()
+            self._music_sound = pygame.mixer.Sound(file=io.BytesIO(music_wav))
+            self._music_sound.set_volume(1.0)
+
             for name, wav_bytes in generate_sfx_wavs().items():
                 self._sfx_sounds[name] = pygame.mixer.Sound(file=io.BytesIO(wav_bytes))
             self.available = True
             self._apply_volumes()
         except (pygame.error, OSError):
             self.available = False
-
-    def _load_music_stream(self):
-        if self._music_wav is None:
-            return
-        pygame.mixer.music.load(io.BytesIO(self._music_wav), "wav")
-        self._music_loaded = True
 
     def _effective_music_volume(self):
         if self.muted:
@@ -282,10 +294,11 @@ class AudioManager:
             return
         eff_music = self._effective_music_volume()
         eff_sfx = 0.0 if self.muted else self.sfx_volume
-        try:
-            pygame.mixer.music.set_volume(eff_music)
-        except pygame.error:
-            pass
+        if self._music_channel is not None:
+            try:
+                self._music_channel.set_volume(eff_music)
+            except pygame.error:
+                pass
         for snd in self._sfx_sounds.values():
             snd.set_volume(eff_sfx)
 
@@ -320,34 +333,44 @@ class AudioManager:
     def toggle_mute(self):
         return self.set_muted(not self.muted)
 
+    def is_music_playing(self):
+        if not self.available or self._music_channel is None:
+            return False
+        try:
+            return bool(self._music_channel.get_busy())
+        except pygame.error:
+            return False
+
     def start_music(self):
         self._music_should_play = True
         self._music_paused = False
         self._music_ducked = False
-        if not self.available or self._music_wav is None:
+        if (
+            not self.available
+            or self._music_sound is None
+            or self._music_channel is None
+        ):
             return
         try:
-            if not pygame.mixer.music.get_busy():
-                if not self._music_loaded:
-                    self._load_music_stream()
-                pygame.mixer.music.play(loops=-1)
+            if not self._music_channel.get_busy():
+                self._music_channel.play(self._music_sound, loops=-1)
             self._apply_volumes()
         except pygame.error:
             pass
 
     def ensure_music_playing(self):
-        """Watchdog to guarantee indefinite looping even after audio glitches."""
+        """Watchdog to guarantee indefinite looping on the reserved music channel."""
         if (
             not self.available
             or not self._music_should_play
             or self._music_paused
-            or self._music_wav is None
+            or self._music_sound is None
+            or self._music_channel is None
         ):
             return
         try:
-            if not pygame.mixer.music.get_busy():
-                self._load_music_stream()
-                pygame.mixer.music.play(loops=-1)
+            if not self._music_channel.get_busy():
+                self._music_channel.play(self._music_sound, loops=-1)
                 self._apply_volumes()
         except pygame.error:
             pass
@@ -356,30 +379,30 @@ class AudioManager:
         self._music_should_play = False
         self._music_paused = False
         self._music_ducked = False
-        if not self.available:
+        if not self.available or self._music_channel is None:
             return
         try:
-            pygame.mixer.music.stop()
+            self._music_channel.stop()
         except pygame.error:
             pass
 
     def pause_music(self):
         self._music_paused = True
-        if not self.available:
+        if not self.available or self._music_channel is None:
             return
         try:
-            pygame.mixer.music.pause()
+            self._music_channel.pause()
         except pygame.error:
             pass
 
     def unpause_music(self):
         self._music_paused = False
         self._music_ducked = False
-        if not self.available:
+        if not self.available or self._music_channel is None:
             return
         try:
-            if pygame.mixer.music.get_busy():
-                pygame.mixer.music.unpause()
+            if self._music_channel.get_busy():
+                self._music_channel.unpause()
             elif self._music_should_play:
                 self.start_music()
             self._apply_volumes()
@@ -400,7 +423,7 @@ class AudioManager:
 
     def shutdown(self):
         self.stop_music()
-        self._music_wav = None
-        self._music_loaded = False
+        self._music_sound = None
+        self._music_channel = None
         self._sfx_sounds.clear()
         self.available = False

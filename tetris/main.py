@@ -764,6 +764,7 @@ def run_game(argv=None):
     GHOST_PIECE_ENABLED = settings.ghost_piece
     config.GHOST_PIECE_ENABLED = settings.ghost_piece
 
+    audio.pre_init_mixer()
     pygame.init()
     win = pygame.display.set_mode((screen_width, screen_height))
     pygame.display.set_caption("Tetris")
