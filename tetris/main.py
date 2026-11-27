@@ -65,17 +65,15 @@ def convert_shape_format(shape):
 
 
 def valid_space(shape, grid):
-    accepted_pos = [
-        [(j, i) for j in range(10) if grid[i][j] == (0, 0, 0)] for i in range(20)
-    ]
-    accepted_pos = [j for sub in accepted_pos for j in sub]
-
+    height = len(grid)
+    width = len(grid[0])
     formatted = convert_shape_format(shape)
 
-    for pos in formatted:
-        if pos not in accepted_pos:
-            if pos[1] > -1:
-                return False
+    for x, y in formatted:
+        if x < 0 or x >= width or y >= height:
+            return False
+        if y >= 0 and grid[y][x] != (0, 0, 0):
+            return False
     return True
 
 
@@ -126,26 +124,22 @@ def draw_grid(surface, grid):
 
 
 def clear_rows(grid, locked):
-    inc = 0
-    for i in range(len(grid) - 1, -1, -1):
-        row = grid[i]
-        if (0, 0, 0) not in row:
-            inc += 1
-            ind = i
-            for j in range(len(row)):
-                try:
-                    del locked[(j, i)]
-                except:
-                    continue
+    cleared_rows = [i for i in range(len(grid)) if (0, 0, 0) not in grid[i]]
+    if not cleared_rows:
+        return 0
 
-    if inc > 0:
-        for key in sorted(list(locked), key=lambda x: x[1])[::-1]:
-            x, y = key
-            if y < ind:
-                newKey = (x, y + inc)
-                locked[newKey] = locked.pop(key)
+    cleared_set = set(cleared_rows)
+    for pos in list(locked):
+        if pos[1] in cleared_set:
+            del locked[pos]
 
-    return inc
+    for key in sorted(list(locked), key=lambda pos: pos[1], reverse=True):
+        x, y = key
+        shift = sum(1 for row_idx in cleared_rows if row_idx > y)
+        if shift > 0:
+            locked[(x, y + shift)] = locked.pop(key)
+
+    return len(cleared_rows)
 
 
 def draw_next_shape(shape, surface):
@@ -233,6 +227,19 @@ def draw_window(surface, grid, score=0, last_score=0):
     # pygame.display.update()
 
 
+MIN_FALL_SPEED = 0.12
+FALL_SPEED_STEP = 0.005
+LEVEL_UP_INTERVAL_MS = 5000
+
+
+def update_fall_speed(level_time, fall_speed):
+    if level_time > LEVEL_UP_INTERVAL_MS:
+        level_time = 0
+        if fall_speed > MIN_FALL_SPEED:
+            fall_speed = max(MIN_FALL_SPEED, round(fall_speed - FALL_SPEED_STEP, 6))
+    return level_time, fall_speed
+
+
 def main(win):  # *
     last_score = max_score()
     locked_positions = {}
@@ -259,10 +266,7 @@ def main(win):  # *
         level_time += clock.get_rawtime()
         clock.tick()
 
-        if level_time / 1000 > 5:
-            level_time = 0
-            if level_time > 0.12:
-                level_time -= 0.005
+        level_time, fall_speed = update_fall_speed(level_time, fall_speed)
 
         if fall_time / 1000 > fall_speed:
             fall_time = 0
