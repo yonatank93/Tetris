@@ -900,5 +900,63 @@ class TestStage9Shortcuts(unittest.TestCase):
             pygame.quit()
 
 
+class TestStage10ControlsGuideLayout(unittest.TestCase):
+    def tearDown(self):
+        tetris_main.clear_font_cache()
+
+    def test_wider_window_has_symmetric_sidebars(self):
+        self.assertEqual(tetris_main.screen_width, 900)
+        left_width = tetris_main.top_left_x
+        right_width = tetris_main.screen_width - (
+            tetris_main.top_left_x + tetris_main.play_width
+        )
+        self.assertEqual(left_width, 300)
+        self.assertEqual(right_width, 300)
+
+    def test_controls_guide_fits_left_sidebar_below_score_without_overlap(self):
+        pygame.init()
+        try:
+            surface = pygame.Surface(
+                (tetris_main.screen_width, tetris_main.screen_height)
+            )
+            grid = tetris_main.create_grid()
+            rects = tetris_main.draw_window(surface, grid, score=1250, last_score=9870)
+
+            heading_rect = rects["controls_heading"]
+            rows = rects["controls_rows"]
+
+            self.assertGreater(heading_rect.top, rects["score_value"].bottom)
+            self.assertGreaterEqual(heading_rect.left, 0)
+            self.assertLess(heading_rect.right, tetris_main.top_left_x)
+            self.assertEqual(len(rows), len(tetris_main.CONTROLS_GUIDE))
+
+            prev_bottom = heading_rect.bottom
+            for key_rect, action_rect in rows:
+                self.assertGreaterEqual(key_rect.left, 0)
+                self.assertLess(key_rect.right, action_rect.left)
+                self.assertLess(action_rect.right, tetris_main.top_left_x)
+                self.assertGreater(key_rect.top, prev_bottom)
+                self.assertLess(max(key_rect.bottom, action_rect.bottom), tetris_main.screen_height)
+                prev_bottom = max(key_rect.bottom, action_rect.bottom)
+        finally:
+            tetris_main.clear_font_cache()
+            pygame.quit()
+
+    def test_draw_main_menu_stays_within_window(self):
+        pygame.init()
+        try:
+            surface = pygame.Surface(
+                (tetris_main.screen_width, tetris_main.screen_height)
+            )
+            win_rect = surface.get_rect()
+            title_rect, hint_rect = tetris_main.draw_main_menu(surface)
+            self.assertTrue(win_rect.contains(title_rect))
+            self.assertTrue(win_rect.contains(hint_rect))
+            self.assertLess(title_rect.bottom, hint_rect.top)
+        finally:
+            tetris_main.clear_font_cache()
+            pygame.quit()
+
+
 if __name__ == "__main__":
     unittest.main()

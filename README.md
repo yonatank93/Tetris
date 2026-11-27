@@ -25,9 +25,15 @@ python -m tetris
 
 Pass `--multicolor` to use classic per-shape colors instead of the uniform color theme.
 
-## Controls
+## Controls & Shortcuts
 
 - **Left / Right** (`←`/`→` or `A`/`D`): Move piece (hold to repeat)
 - **Down** (`↓` or `S`): Soft drop (hold to repeat)
-- **Up** (`↑` or `W`): Rotate piece
-- **Pause / Resume**: `P` or `Esc`
+- **Up** (`↑` or `W`): Rotate clockwise
+- **Z**: Rotate counter-clockwise
+- **Space**: Hard drop
+- **P** or **Esc**: Pause / Resume
+- **R**: Restart game
+- **C**: Toggle uniform / multi-color pieces
+- **Ctrl+Q**: Quit anytime
+- **Q**: Quit from Main Menu or Pause screen

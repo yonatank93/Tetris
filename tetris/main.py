@@ -360,6 +360,52 @@ def max_score(score_file=SCORE_FILE):
         return 0
 
 
+CONTROLS_GUIDE = [
+    ("Left/Right, A/D", "Move"),
+    ("Down / S", "Soft Drop"),
+    ("Up / W", "Rotate CW"),
+    ("Z", "Rotate CCW"),
+    ("Space", "Hard Drop"),
+    ("P / Esc", "Pause"),
+    ("R", "Restart"),
+    ("C", "Colors"),
+    ("Ctrl+Q", "Quit"),
+]
+
+
+def draw_controls_guide(surface, top_y):
+    left_margin = 24
+    right_margin = top_left_x - 24
+    left_panel_center_x = top_left_x / 2
+
+    pygame.draw.line(
+        surface, (90, 90, 90), (left_margin, int(top_y)), (right_margin, int(top_y)), 1
+    )
+
+    heading_font = get_font(22, bold=True)
+    heading_rect = draw_centered_text(
+        surface, "Controls", heading_font, (255, 255, 255), left_panel_center_x, top_y + 12
+    )
+
+    row_font = get_font(16)
+    row_y = heading_rect.bottom + 10
+    row_rects = []
+    for key_text, action_text in CONTROLS_GUIDE:
+        key_label = row_font.render(key_text, 1, (135, 206, 250))
+        action_label = row_font.render(action_text, 1, (215, 215, 215))
+
+        key_rect = key_label.get_rect(topleft=(left_margin, int(row_y)))
+        action_rect = action_label.get_rect(topright=(right_margin, int(row_y)))
+
+        surface.blit(key_label, key_rect)
+        surface.blit(action_label, action_rect)
+        row_rects.append((key_rect, action_rect))
+
+        row_y += max(key_rect.height, action_rect.height) + 6
+
+    return heading_rect, row_rects
+
+
 def draw_window(surface, grid, score=0, last_score=0):
     surface.fill((0, 0, 0))
 
@@ -370,12 +416,17 @@ def draw_window(surface, grid, score=0, last_score=0):
     )
     surface.blit(title_label, title_rect)
 
-    # Left panel: High Score and Score stacked and centered
-    label_font = get_font(28)
+    # Left panel: High Score, Score, and Controls guide
+    label_font = get_font(26)
     left_panel_center_x = top_left_x / 2
 
     high_score_label_rect = draw_centered_text(
-        surface, "High Score", label_font, (255, 255, 255), left_panel_center_x, top_left_y + 120
+        surface,
+        "High Score",
+        label_font,
+        (255, 255, 255),
+        left_panel_center_x,
+        top_left_y + 40,
     )
     high_score_val_rect = draw_centered_text(
         surface,
@@ -383,7 +434,7 @@ def draw_window(surface, grid, score=0, last_score=0):
         label_font,
         (255, 255, 255),
         left_panel_center_x,
-        high_score_label_rect.bottom + 8,
+        high_score_label_rect.bottom + 4,
     )
 
     score_label_rect = draw_centered_text(
@@ -392,7 +443,7 @@ def draw_window(surface, grid, score=0, last_score=0):
         label_font,
         (255, 255, 255),
         left_panel_center_x,
-        high_score_val_rect.bottom + 40,
+        high_score_val_rect.bottom + 24,
     )
     score_val_rect = draw_centered_text(
         surface,
@@ -400,7 +451,11 @@ def draw_window(surface, grid, score=0, last_score=0):
         label_font,
         (255, 255, 255),
         left_panel_center_x,
-        score_label_rect.bottom + 8,
+        score_label_rect.bottom + 4,
+    )
+
+    controls_heading_rect, controls_rows = draw_controls_guide(
+        surface, score_val_rect.bottom + 24
     )
 
     draw_grid(surface, grid)
@@ -426,6 +481,8 @@ def draw_window(surface, grid, score=0, last_score=0):
         "high_score_value": high_score_val_rect,
         "score_label": score_label_rect,
         "score_value": score_val_rect,
+        "controls_heading": controls_heading_rect,
+        "controls_rows": controls_rows,
     }
 
 
@@ -503,24 +560,29 @@ MODIFIER_KEYS = (
 
 def draw_pause_overlay(surface):
     overlay = pygame.Surface((play_width, play_height), pygame.SRCALPHA)
-    overlay.fill((0, 0, 0, 170))
+    overlay.fill((0, 0, 0, 185))
     surface.blit(overlay, (top_left_x, top_left_y))
 
     center_x = top_left_x + play_width / 2
     center_y = top_left_y + play_height / 2
 
     title_font = get_font(44, bold=True)
-    hint_font = get_font(22)
+    hint_font = get_font(20)
 
     title_label = title_font.render("PAUSED", 1, (255, 255, 255))
-    title_rect = title_label.get_rect(center=(int(center_x), int(center_y - 20)))
+    title_rect = title_label.get_rect(center=(int(center_x), int(center_y - 50)))
     surface.blit(title_label, title_rect)
 
-    hint_label = hint_font.render("Press P or Esc", 1, (210, 210, 210))
-    hint_rect = hint_label.get_rect(center=(int(center_x), int(center_y + 28)))
-    surface.blit(hint_label, hint_rect)
+    hints = ["P / Esc : Resume", "R : Restart", "Q : Quit"]
+    hint_rects = []
+    hint_y = title_rect.bottom + 18
+    for text in hints:
+        rect = draw_centered_text(surface, text, hint_font, (215, 215, 215), center_x, hint_y)
+        hint_rects.append(rect)
+        hint_y = rect.bottom + 8
 
-    return title_rect, hint_rect
+    combined_hint_rect = hint_rects[0].unionall(hint_rects[1:])
+    return title_rect, combined_hint_rect
 
 
 def main(win):  # *
@@ -686,13 +748,30 @@ def main(win):  # *
     return not quit_game
 
 
+def draw_main_menu(surface):
+    surface.fill((0, 0, 0))
+    center_x = screen_width / 2
+    center_y = screen_height / 2
+
+    title_font = get_font(54, bold=True)
+    hint_font = get_font(22)
+
+    title_label = title_font.render("Press Any Key To Play", 1, (255, 255, 255))
+    title_rect = title_label.get_rect(center=(int(center_x), int(center_y - 24)))
+    surface.blit(title_label, title_rect)
+
+    hint_rect = draw_centered_text(
+        surface, "Q or Ctrl+Q to Quit", hint_font, (195, 195, 195), center_x, title_rect.bottom + 20
+    )
+    return title_rect, hint_rect
+
+
 def main_menu(win):  # *
     run = True
     clock = pygame.time.Clock()
     while run:
         clock.tick(FPS)
-        win.fill((0, 0, 0))
-        draw_text_middle(win, "Press Any Key To Play", 60, (255, 255, 255))
+        draw_main_menu(win)
         pygame.display.update()
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
