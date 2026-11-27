@@ -216,7 +216,24 @@ def clear_rows(grid, locked):
     return len(cleared_rows)
 
 
-def get_shape_preview_rects(shape, center_x, top_y):
+NEXT_PIECES_COUNT = 3
+PREVIEW_BLOCK_SIZE = 24
+PREVIEW_SLOT_HEIGHT = 130
+
+
+def create_next_pieces(count=NEXT_PIECES_COUNT):
+    return [get_shape() for _ in range(count)]
+
+
+def pop_next_piece(next_pieces):
+    piece = next_pieces.pop(0)
+    next_pieces.append(get_shape())
+    return piece
+
+
+def get_shape_preview_rects(
+    shape, center_x, top_y, cell_size=block_size, slot_height=None
+):
     shape_format = shape.shape[shape.rotation % len(shape.shape)]
     cells = [
         (j, i)
@@ -230,17 +247,22 @@ def get_shape_preview_rects(shape, center_x, top_y):
     min_j = min(j for j, _ in cells)
     max_j = max(j for j, _ in cells)
     min_i = min(i for _, i in cells)
+    max_i = max(i for _, i in cells)
 
-    piece_width = (max_j - min_j + 1) * block_size
+    piece_width = (max_j - min_j + 1) * cell_size
+    piece_height = (max_i - min_i + 1) * cell_size
     start_x = int(center_x - piece_width / 2)
-    start_y = int(top_y)
+    if slot_height is not None:
+        start_y = int(top_y + (slot_height - piece_height) / 2)
+    else:
+        start_y = int(top_y)
 
     return [
         pygame.Rect(
-            start_x + (j - min_j) * block_size,
-            start_y + (i - min_i) * block_size,
-            block_size,
-            block_size,
+            start_x + (j - min_j) * cell_size,
+            start_y + (i - min_i) * cell_size,
+            cell_size,
+            cell_size,
         )
         for j, i in cells
     ]
@@ -262,6 +284,38 @@ def draw_next_shape(shape, surface):
         pygame.draw.rect(surface, shape.color, rect, 0)
 
     return heading_rect, preview_rects
+
+
+def draw_next_shapes(next_pieces, surface):
+    font = get_font(28)
+    right_panel_x = top_left_x + play_width
+    right_panel_center_x = right_panel_x + (screen_width - right_panel_x) / 2
+
+    heading_rect = draw_centered_text(
+        surface,
+        "Next Shapes",
+        font,
+        (255, 255, 255),
+        right_panel_center_x,
+        top_left_y + 40,
+    )
+
+    slots_top = heading_rect.bottom + 15
+    all_preview_rects = []
+    for idx, shape in enumerate(next_pieces):
+        slot_top = slots_top + idx * PREVIEW_SLOT_HEIGHT
+        preview_rects = get_shape_preview_rects(
+            shape,
+            right_panel_center_x,
+            slot_top,
+            cell_size=PREVIEW_BLOCK_SIZE,
+            slot_height=PREVIEW_SLOT_HEIGHT,
+        )
+        for rect in preview_rects:
+            pygame.draw.rect(surface, shape.color, rect, 0)
+        all_preview_rects.append(preview_rects)
+
+    return heading_rect, all_preview_rects
 
 
 def update_score(nscore, score_file=SCORE_FILE):
@@ -409,7 +463,7 @@ def main(win):  # *
     quit_game = False
     paused = False
     current_piece = get_shape()
-    next_piece = get_shape()
+    next_pieces = create_next_pieces()
     clock = pygame.time.Clock()
     fall_time = 0
     fall_speed = 1.0
@@ -504,14 +558,13 @@ def main(win):  # *
             for pos in shape_pos:
                 p = (pos[0], pos[1])
                 locked_positions[p] = current_piece.color
-            current_piece = next_piece
-            next_piece = get_shape()
+            current_piece = pop_next_piece(next_pieces)
             change_piece = False
             fall_time = 0
             score += clear_rows(grid, locked_positions) * 10
 
         draw_window(win, grid, score, last_score)
-        draw_next_shape(next_piece, win)
+        draw_next_shapes(next_pieces, win)
         if paused:
             draw_pause_overlay(win)
         pygame.display.update()

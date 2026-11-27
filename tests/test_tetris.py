@@ -311,7 +311,16 @@ class TestStage3ControlsAndRendering(unittest.TestCase):
 
             with mock.patch.object(pygame.time, "Clock", return_value=mock_clock), \
                  mock.patch.object(pygame.event, "get", side_effect=event_frames), \
-                 mock.patch.object(tetris_main, "get_shape", side_effect=[piece, next_piece]):
+                 mock.patch.object(
+                     tetris_main,
+                     "get_shape",
+                     side_effect=[
+                         piece,
+                         next_piece,
+                         tetris_main.Piece(5, 0, tetris_shapes.S),
+                         tetris_main.Piece(5, 0, tetris_shapes.Z),
+                     ],
+                 ):
                 result = tetris_main.main(win)
 
             self.assertFalse(result)
@@ -455,7 +464,16 @@ class TestStage5Pause(unittest.TestCase):
 
             with mock.patch.object(pygame.time, "Clock", return_value=mock_clock), \
                  mock.patch.object(pygame.event, "get", side_effect=event_frames), \
-                 mock.patch.object(tetris_main, "get_shape", side_effect=[piece, next_piece]):
+                 mock.patch.object(
+                     tetris_main,
+                     "get_shape",
+                     side_effect=[
+                         piece,
+                         next_piece,
+                         tetris_main.Piece(5, 0, tetris_shapes.S),
+                         tetris_main.Piece(5, 0, tetris_shapes.Z),
+                     ],
+                 ):
                 result = tetris_main.main(win)
 
             self.assertFalse(result)
@@ -495,7 +513,16 @@ class TestStage5Pause(unittest.TestCase):
 
             with mock.patch.object(pygame.time, "Clock", return_value=mock_clock), \
                  mock.patch.object(pygame.event, "get", side_effect=event_frames), \
-                 mock.patch.object(tetris_main, "get_shape", side_effect=[piece, next_piece]):
+                 mock.patch.object(
+                     tetris_main,
+                     "get_shape",
+                     side_effect=[
+                         piece,
+                         next_piece,
+                         tetris_main.Piece(5, 0, tetris_shapes.S),
+                         tetris_main.Piece(5, 0, tetris_shapes.Z),
+                     ],
+                 ):
                 result = tetris_main.main(win)
 
             self.assertFalse(result)
@@ -519,6 +546,65 @@ class TestStage5Pause(unittest.TestCase):
             title_rect, hint_rect = tetris_main.draw_pause_overlay(surface)
             self.assertTrue(playfield_rect.contains(title_rect))
             self.assertTrue(playfield_rect.contains(hint_rect))
+        finally:
+            tetris_main.clear_font_cache()
+            pygame.quit()
+
+
+class TestStage6NextPiecesQueue(unittest.TestCase):
+    def tearDown(self):
+        tetris_main.clear_font_cache()
+
+    def test_create_and_pop_next_pieces_fifo_queue(self):
+        p1 = tetris_main.Piece(5, 0, tetris_shapes.I)
+        p2 = tetris_main.Piece(5, 0, tetris_shapes.O)
+        p3 = tetris_main.Piece(5, 0, tetris_shapes.T)
+        p4 = tetris_main.Piece(5, 0, tetris_shapes.L)
+
+        with mock.patch.object(
+            tetris_main, "get_shape", side_effect=[p1, p2, p3, p4]
+        ):
+            queue = tetris_main.create_next_pieces()
+            self.assertEqual(queue, [p1, p2, p3])
+
+            popped = tetris_main.pop_next_piece(queue)
+            self.assertIs(popped, p1)
+            self.assertEqual(queue, [p2, p3, p4])
+            self.assertEqual(len(queue), tetris_main.NEXT_PIECES_COUNT)
+
+    def test_draw_next_shapes_centers_and_stacks_three_tall_pieces_without_overlap(self):
+        pygame.init()
+        try:
+            surface = pygame.Surface(
+                (tetris_main.screen_width, tetris_main.screen_height)
+            )
+            right_edge_of_board = tetris_main.top_left_x + tetris_main.play_width
+            right_center_x = (right_edge_of_board + tetris_main.screen_width) / 2
+
+            # Worst-case vertical height: 3 vertical I pieces
+            pieces = [tetris_main.Piece(5, 0, tetris_shapes.I) for _ in range(3)]
+            heading_rect, all_rects = tetris_main.draw_next_shapes(pieces, surface)
+
+            self.assertEqual(len(all_rects), 3)
+            self.assertGreater(heading_rect.left, right_edge_of_board)
+            self.assertLess(heading_rect.right, tetris_main.screen_width)
+
+            prev_bottom = heading_rect.bottom
+            for piece_rects in all_rects:
+                self.assertEqual(len(piece_rects), 4)
+                min_left = min(r.left for r in piece_rects)
+                max_right = max(r.right for r in piece_rects)
+                min_top = min(r.top for r in piece_rects)
+                max_bottom = max(r.bottom for r in piece_rects)
+
+                self.assertGreater(min_left, right_edge_of_board)
+                self.assertLess(max_right, tetris_main.screen_width)
+                self.assertAlmostEqual(
+                    (min_left + max_right) / 2, right_center_x, delta=1
+                )
+                self.assertGreater(min_top, prev_bottom)
+                self.assertLess(max_bottom, tetris_main.screen_height)
+                prev_bottom = max_bottom
         finally:
             tetris_main.clear_font_cache()
             pygame.quit()
