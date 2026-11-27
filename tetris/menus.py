@@ -358,6 +358,8 @@ def run_settings_menu(win, settings, audio_manager=None, save_path=config.SETTIN
 
     while True:
         clock.tick(config.FPS)
+        if audio_manager is not None:
+            audio_manager.ensure_music_playing()
         draw_settings_screen(win, settings, selected_index=selected)
         pygame.display.update()
 

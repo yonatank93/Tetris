@@ -373,6 +373,8 @@ def main(win, audio_manager=None, settings=None):
     while run:
         grid = create_grid(locked_positions)
         dt = clock.tick(FPS)
+        if audio_manager is not None and not paused:
+            audio_manager.ensure_music_playing()
 
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
@@ -394,10 +396,7 @@ def main(win, audio_manager=None, settings=None):
                     paused = not paused
                     pause_selected = 0
                     if audio_manager is not None:
-                        if paused:
-                            audio_manager.pause_music()
-                        else:
-                            audio_manager.unpause_music()
+                        audio_manager.set_music_ducked(paused)
                     left_repeat.release()
                     right_repeat.release()
                     down_repeat.release()
@@ -415,16 +414,20 @@ def main(win, audio_manager=None, settings=None):
                         if choice == "Resume":
                             paused = False
                             if audio_manager is not None:
-                                audio_manager.unpause_music()
+                                audio_manager.set_music_ducked(False)
                         elif choice == "Restart":
                             _reset_round()
                         elif choice == "Settings":
+                            if audio_manager is not None:
+                                audio_manager.set_music_ducked(False)
                             if not run_settings_menu(win, settings, audio_manager):
                                 if score > last_score:
                                     update_score(score)
                                 run = False
                                 quit_game = True
                                 break
+                            if audio_manager is not None:
+                                audio_manager.set_music_ducked(True)
                             _apply_settings_to_globals(settings)
                             _recolor_active_pieces(
                                 current_piece,
@@ -651,7 +654,7 @@ def main(win, audio_manager=None, settings=None):
             update_score(score)
 
     if audio_manager is not None:
-        audio_manager.stop_music()
+        audio_manager.set_music_ducked(False)
     return not quit_game
 
 
@@ -661,8 +664,13 @@ def main_menu(win, audio_manager=None, settings=None):
     clock = pygame.time.Clock()
     active_settings = settings if settings is not None else Settings()
 
+    if audio_manager is not None:
+        audio_manager.start_music()
+
     while run:
         clock.tick(FPS)
+        if audio_manager is not None:
+            audio_manager.ensure_music_playing()
         draw_title_screen(win, selected_index=selected)
         pygame.display.update()
         for event in pygame.event.get():
@@ -693,6 +701,8 @@ def main_menu(win, audio_manager=None, settings=None):
                         if not keep_going:
                             run = False
                             break
+                        if audio_manager is not None:
+                            audio_manager.start_music()
                     elif choice == "Settings":
                         if not run_settings_menu(win, active_settings, audio_manager):
                             run = False
