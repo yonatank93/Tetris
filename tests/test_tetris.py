@@ -610,5 +610,72 @@ class TestStage6NextPiecesQueue(unittest.TestCase):
             pygame.quit()
 
 
+class TestStage7UniformColorAndOutline(unittest.TestCase):
+    def tearDown(self):
+        tetris_main.clear_font_cache()
+
+    def test_all_pieces_use_uniform_color_when_enabled(self):
+        self.assertTrue(tetris_main.USE_UNIFORM_PIECE_COLOR)
+        for shape_template in tetris_shapes.shapes:
+            piece = tetris_main.Piece(5, 0, shape_template)
+            self.assertEqual(piece.color, tetris_main.UNIFORM_PIECE_COLOR)
+            self.assertNotEqual(piece.color, (0, 0, 0))
+
+        # Explicit multi-color mode still maps each shape to shape_colors
+        for idx, shape_template in enumerate(tetris_shapes.shapes):
+            self.assertEqual(
+                tetris_main.get_piece_color(shape_template, use_uniform=False),
+                tetris_shapes.shape_colors[idx],
+            )
+
+    def test_draw_block_renders_fill_and_outline(self):
+        pygame.init()
+        try:
+            surface = pygame.Surface((60, 60))
+            surface.fill((0, 0, 0))
+            rect = pygame.Rect(10, 10, 30, 30)
+            tetris_main.draw_block(surface, tetris_main.UNIFORM_PIECE_COLOR, rect)
+
+            # Border pixel uses outline color; interior pixel uses fill color
+            self.assertEqual(
+                surface.get_at((10, 10))[:3], tetris_main.BLOCK_OUTLINE_COLOR
+            )
+            self.assertEqual(
+                surface.get_at((25, 25))[:3], tetris_main.UNIFORM_PIECE_COLOR
+            )
+        finally:
+            tetris_main.clear_font_cache()
+            pygame.quit()
+
+    def test_draw_window_outlines_only_filled_cells(self):
+        pygame.init()
+        try:
+            surface = pygame.Surface(
+                (tetris_main.screen_width, tetris_main.screen_height)
+            )
+            locked = {(4, 10): tetris_main.UNIFORM_PIECE_COLOR}
+            grid = tetris_main.create_grid(locked)
+            tetris_main.draw_window(surface, grid, score=10, last_score=20)
+
+            filled_x = tetris_main.top_left_x + 4 * tetris_main.block_size
+            filled_y = tetris_main.top_left_y + 10 * tetris_main.block_size
+            self.assertEqual(
+                surface.get_at((filled_x, filled_y))[:3],
+                tetris_main.BLOCK_OUTLINE_COLOR,
+            )
+            self.assertEqual(
+                surface.get_at((filled_x + 15, filled_y + 15))[:3],
+                tetris_main.UNIFORM_PIECE_COLOR,
+            )
+
+            # Interior of an empty cell remains black
+            empty_x = tetris_main.top_left_x + 2 * tetris_main.block_size + 15
+            empty_y = tetris_main.top_left_y + 5 * tetris_main.block_size + 15
+            self.assertEqual(surface.get_at((empty_x, empty_y))[:3], (0, 0, 0))
+        finally:
+            tetris_main.clear_font_cache()
+            pygame.quit()
+
+
 if __name__ == "__main__":
     unittest.main()

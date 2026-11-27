@@ -23,8 +23,33 @@ BOTTOM_MARGIN = 20
 top_left_x = (screen_width - play_width) // 2
 top_left_y = screen_height - play_height - BOTTOM_MARGIN
 
+USE_UNIFORM_PIECE_COLOR = screen.get("use_uniform_piece_color", True)
+UNIFORM_PIECE_COLOR = tuple(screen.get("uniform_piece_color", (70, 175, 225)))
+BLOCK_OUTLINE_COLOR = tuple(screen.get("block_outline_color", (235, 245, 255)))
+BLOCK_OUTLINE_WIDTH = screen.get("block_outline_width", 2)
+
 
 pygame.font.init()
+
+
+def get_piece_color(shape, use_uniform=None):
+    if use_uniform is None:
+        use_uniform = USE_UNIFORM_PIECE_COLOR
+    if use_uniform:
+        return UNIFORM_PIECE_COLOR
+    return shape_colors[shapes.index(shape)]
+
+
+def draw_block(
+    surface,
+    color,
+    rect,
+    outline_color=BLOCK_OUTLINE_COLOR,
+    outline_width=BLOCK_OUTLINE_WIDTH,
+):
+    pygame.draw.rect(surface, color, rect, 0)
+    if outline_width > 0:
+        pygame.draw.rect(surface, outline_color, rect, outline_width)
 
 
 class Piece(object):  # *
@@ -32,7 +57,7 @@ class Piece(object):  # *
         self.x = x
         self.y = y
         self.shape = shape
-        self.color = shape_colors[shapes.index(shape)]
+        self.color = get_piece_color(shape)
         self.rotation = 0
 
 
@@ -281,7 +306,7 @@ def draw_next_shape(shape, surface):
         shape, right_panel_center_x, heading_rect.bottom + 20
     )
     for rect in preview_rects:
-        pygame.draw.rect(surface, shape.color, rect, 0)
+        draw_block(surface, shape.color, rect)
 
     return heading_rect, preview_rects
 
@@ -312,7 +337,7 @@ def draw_next_shapes(next_pieces, surface):
             slot_height=PREVIEW_SLOT_HEIGHT,
         )
         for rect in preview_rects:
-            pygame.draw.rect(surface, shape.color, rect, 0)
+            draw_block(surface, shape.color, rect)
         all_preview_rects.append(preview_rects)
 
     return heading_rect, all_preview_rects
@@ -377,21 +402,19 @@ def draw_window(surface, grid, score=0, last_score=0):
         score_label_rect.bottom + 8,
     )
 
+    draw_grid(surface, grid)
+
     for i in range(len(grid)):
         for j in range(len(grid[i])):
-            pygame.draw.rect(
-                surface,
-                grid[i][j],
-                (
+            if grid[i][j] != (0, 0, 0):
+                cell_rect = pygame.Rect(
                     top_left_x + j * block_size,
                     top_left_y + i * block_size,
                     block_size,
                     block_size,
-                ),
-                0,
-            )
+                )
+                draw_block(surface, grid[i][j], cell_rect)
 
-    draw_grid(surface, grid)
     pygame.draw.rect(
         surface, (255, 0, 0), (top_left_x, top_left_y, play_width, play_height), 5
     )
