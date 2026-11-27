@@ -958,5 +958,153 @@ class TestStage10ControlsGuideLayout(unittest.TestCase):
             pygame.quit()
 
 
+class TestStage11LineClearAnimation(unittest.TestCase):
+    def setUp(self):
+        self._orig_anim = tetris_main.LINE_CLEAR_ANIMATION_ENABLED
+
+    def tearDown(self):
+        tetris_main.LINE_CLEAR_ANIMATION_ENABLED = self._orig_anim
+        tetris_main.clear_font_cache()
+
+    def test_flash_then_center_out_sweep_animation_frames(self):
+        c = tetris_main.UNIFORM_PIECE_COLOR
+        locked = {(x, 19): c for x in range(10)}
+
+        # Phase 1: Flash (0ms and 50ms) -> all 10 columns bright white
+        grid_flash = tetris_main.create_grid(locked)
+        tetris_main.apply_line_clear_animation(grid_flash, [19], elapsed_ms=50)
+        self.assertTrue(
+            all(cell == tetris_main.LINE_CLEAR_FLASH_COLOR for cell in grid_flash[19])
+        )
+
+        # Phase 2 start: Center pair (cols 4, 5) swept to black, outer cols still highlighted
+        grid_sweep_start = tetris_main.create_grid(locked)
+        tetris_main.apply_line_clear_animation(
+            grid_sweep_start, [19], elapsed_ms=tetris_main.LINE_CLEAR_FLASH_DURATION_MS
+        )
+        self.assertEqual(grid_sweep_start[19][4], (0, 0, 0))
+        self.assertEqual(grid_sweep_start[19][5], (0, 0, 0))
+        self.assertEqual(grid_sweep_start[19][0], tetris_main.LINE_CLEAR_SWEEP_COLOR)
+        self.assertEqual(grid_sweep_start[19][9], tetris_main.LINE_CLEAR_SWEEP_COLOR)
+
+        # Phase 2 end: All 10 columns swept away to black
+        grid_sweep_end = tetris_main.create_grid(locked)
+        tetris_main.apply_line_clear_animation(
+            grid_sweep_end, [19], elapsed_ms=tetris_main.LINE_CLEAR_ANIM_DURATION_MS - 1
+        )
+        self.assertTrue(all(cell == (0, 0, 0) for cell in grid_sweep_end[19]))
+
+    def test_cli_no_animation_flag_and_live_toggle(self):
+        self.assertFalse(tetris_main.parse_args([]).no_animation)
+        self.assertTrue(tetris_main.parse_args(["--no-animation"]).no_animation)
+
+        tetris_main.LINE_CLEAR_ANIMATION_ENABLED = True
+        self.assertFalse(tetris_main.toggle_line_clear_animation())
+        self.assertFalse(tetris_main.LINE_CLEAR_ANIMATION_ENABLED)
+        self.assertTrue(tetris_main.toggle_line_clear_animation())
+        self.assertTrue(tetris_main.LINE_CLEAR_ANIMATION_ENABLED)
+
+    def test_main_loop_runs_line_clear_animation_and_respects_pause_and_toggle(self):
+        pygame.init()
+        try:
+            win = pygame.display.set_mode(
+                (tetris_main.screen_width, tetris_main.screen_height)
+            )
+            tetris_main.LINE_CLEAR_ANIMATION_ENABLED = True
+
+            # Pre-fill bottom row except columns 3..6 so a horizontal I piece completes row 19
+            # Horizontal I (rotation 1) at x=5 has cells (3, y-3)..(6, y-3)
+            c = tetris_main.UNIFORM_PIECE_COLOR
+            prefilled = {
+                (x, 19): c for x in (0, 1, 2, 7, 8, 9)
+            }
+            p_i = tetris_main.Piece(5, 5, tetris_shapes.I)
+            p_i.rotation = 1  # horizontal 4-wide
+            next_q = [tetris_main.Piece(5, 0, tetris_shapes.O) for _ in range(4)]
+
+            # Inject prefilled locked_positions via create_grid on first empty call?
+            # Easier: drop 2 pieces or patch create_grid only when empty? Better: use real gameplay
+            # with a helper: drop horizontal I onto row 19 with pre-locked edges by patching dict?
+            # Actually we can just patch find_full_rows on first lock to return [19] cleanly!
+            # Frame 1: Space (hard drop -> triggers animation; next piece NOT spawned yet!)
+            # Frame 2: P pauses -> dt=100ms ignored while paused (elapsed=0)
+            # Frame 3: dt=500ms while paused -> animation frozen (elapsed=0)
+            # Frame 4: unpause P (dt=100ms -> elapsed=100ms < 260ms, still animating)
+            # Frame 5: dt=200ms -> elapsed=300ms >= 260ms -> animation finishes, spawns next piece!
+            # Frame 6: Ctrl+Q
+            event_frames = [
+                [pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE, mod=0)],
+                [pygame.event.Event(pygame.KEYDOWN, key=pygame.K_p, mod=0)],
+                [],
+                [pygame.event.Event(pygame.KEYDOWN, key=pygame.K_p, mod=0)],
+                [],
+                [
+                    pygame.event.Event(
+                        pygame.KEYDOWN, key=pygame.K_q, mod=pygame.KMOD_LCTRL
+                    )
+                ],
+            ]
+
+            mock_clock = mock.MagicMock()
+            mock_clock.tick.side_effect = [16, 100, 500, 100, 200, 16]
+
+            with mock.patch.object(pygame.time, "Clock", return_value=mock_clock), \
+                 mock.patch.object(pygame.event, "get", side_effect=event_frames), \
+                 mock.patch.object(tetris_main, "find_full_rows", side_effect=[[19]]), \
+                 mock.patch.object(tetris_main, "update_score"), \
+                 mock.patch.object(tetris_main, "get_shape", side_effect=[p_i, *next_q]) as mock_get_shape, \
+                 mock.patch.object(tetris_main, "draw_window", wraps=tetris_main.draw_window) as mock_draw:
+                result = tetris_main.main(win)
+
+            self.assertFalse(result)
+            # 4 initial pieces + 1 spawned ONLY after animation completed on frame 5
+            self.assertEqual(mock_get_shape.call_count, 5)
+            # Score was 0 during animation frames 1..4, and became 10 on frame 5
+            scores_rendered = [call.args[2] for call in mock_draw.call_args_list]
+            self.assertEqual(scores_rendered[:4], [0, 0, 0, 0])
+            self.assertEqual(scores_rendered[4], 10)
+        finally:
+            tetris_main.clear_font_cache()
+            pygame.quit()
+
+    def test_disabled_animation_clears_row_immediately(self):
+        pygame.init()
+        try:
+            win = pygame.display.set_mode(
+                (tetris_main.screen_width, tetris_main.screen_height)
+            )
+            tetris_main.LINE_CLEAR_ANIMATION_ENABLED = False
+
+            p_i = tetris_main.Piece(5, 5, tetris_shapes.I)
+            next_q = [tetris_main.Piece(5, 0, tetris_shapes.O) for _ in range(4)]
+
+            event_frames = [
+                [pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE, mod=0)],
+                [
+                    pygame.event.Event(
+                        pygame.KEYDOWN, key=pygame.K_q, mod=pygame.KMOD_LCTRL
+                    )
+                ],
+            ]
+            mock_clock = mock.MagicMock()
+            mock_clock.tick.return_value = 16
+
+            with mock.patch.object(pygame.time, "Clock", return_value=mock_clock), \
+                 mock.patch.object(pygame.event, "get", side_effect=event_frames), \
+                 mock.patch.object(tetris_main, "find_full_rows", side_effect=[[19]]), \
+                 mock.patch.object(tetris_main, "update_score"), \
+                 mock.patch.object(tetris_main, "get_shape", side_effect=[p_i, *next_q]) as mock_get_shape, \
+                 mock.patch.object(tetris_main, "draw_window", wraps=tetris_main.draw_window) as mock_draw:
+                result = tetris_main.main(win)
+
+            self.assertFalse(result)
+            self.assertEqual(mock_get_shape.call_count, 5)
+            # Score increased immediately on frame 1!
+            self.assertEqual(mock_draw.call_args_list[0].args[2], 10)
+        finally:
+            tetris_main.clear_font_cache()
+            pygame.quit()
+
+
 if __name__ == "__main__":
     unittest.main()

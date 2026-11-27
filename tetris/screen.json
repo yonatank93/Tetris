@@ -3,5 +3,6 @@
     "screen_height": 700,
     "play_width": 300,
     "play_height": 600,
-    "block_size": 30
+    "block_size": 30,
+    "line_clear_animation": true
 }

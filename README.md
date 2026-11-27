@@ -23,7 +23,7 @@ Or run directly as a Python module:
 python -m tetris
 ```
 
-Pass `--multicolor` to use classic per-shape colors instead of the uniform color theme.
+Pass `--multicolor` to use classic per-shape colors instead of the uniform color theme, or `--no-animation` to disable the line-clear animation.
 
 ## Controls & Shortcuts
 
@@ -35,5 +35,6 @@ Pass `--multicolor` to use classic per-shape colors instead of the uniform color
 - **P** or **Esc**: Pause / Resume
 - **R**: Restart game
 - **C**: Toggle uniform / multi-color pieces
+- **V**: Toggle line-clear animation (Flash + Center-Out Sweep)
 - **Ctrl+Q**: Quit anytime
 - **Q**: Quit from Main Menu or Pause screen

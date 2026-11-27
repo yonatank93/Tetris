@@ -29,6 +29,12 @@ UNIFORM_PIECE_COLOR = tuple(screen.get("uniform_piece_color", (70, 175, 225)))
 BLOCK_OUTLINE_COLOR = tuple(screen.get("block_outline_color", (235, 245, 255)))
 BLOCK_OUTLINE_WIDTH = screen.get("block_outline_width", 2)
 
+LINE_CLEAR_ANIMATION_ENABLED = screen.get("line_clear_animation", True)
+LINE_CLEAR_FLASH_DURATION_MS = 100
+LINE_CLEAR_ANIM_DURATION_MS = 260
+LINE_CLEAR_FLASH_COLOR = (255, 255, 255)
+LINE_CLEAR_SWEEP_COLOR = (225, 245, 255)
+
 
 pygame.font.init()
 
@@ -223,8 +229,11 @@ def draw_grid(surface, grid):
             )
 
 
-def clear_rows(grid, locked):
-    cleared_rows = [i for i in range(len(grid)) if (0, 0, 0) not in grid[i]]
+def find_full_rows(grid):
+    return [i for i in range(len(grid)) if (0, 0, 0) not in grid[i]]
+
+
+def remove_and_shift_rows(locked, cleared_rows):
     if not cleared_rows:
         return 0
 
@@ -240,6 +249,37 @@ def clear_rows(grid, locked):
             locked[(x, y + shift)] = locked.pop(key)
 
     return len(cleared_rows)
+
+
+def clear_rows(grid, locked):
+    return remove_and_shift_rows(locked, find_full_rows(grid))
+
+
+def apply_line_clear_animation(grid, clearing_rows, elapsed_ms):
+    if not clearing_rows or not grid:
+        return grid
+
+    num_cols = len(grid[0])
+    half = num_cols // 2
+
+    if elapsed_ms < LINE_CLEAR_FLASH_DURATION_MS:
+        for row_idx in clearing_rows:
+            for col in range(num_cols):
+                grid[row_idx][col] = LINE_CLEAR_FLASH_COLOR
+        return grid
+
+    sweep_duration = max(1, LINE_CLEAR_ANIM_DURATION_MS - LINE_CLEAR_FLASH_DURATION_MS)
+    sweep_elapsed = elapsed_ms - LINE_CLEAR_FLASH_DURATION_MS
+    step = min(half - 1, int((sweep_elapsed / sweep_duration) * half))
+
+    for row_idx in clearing_rows:
+        for col in range(num_cols):
+            dist = min(abs(col - (half - 1)), abs(col - half))
+            if dist <= step:
+                grid[row_idx][col] = (0, 0, 0)
+            else:
+                grid[row_idx][col] = LINE_CLEAR_SWEEP_COLOR
+    return grid
 
 
 NEXT_PIECES_COUNT = 3
@@ -369,6 +409,7 @@ CONTROLS_GUIDE = [
     ("P / Esc", "Pause"),
     ("R", "Restart"),
     ("C", "Colors"),
+    ("V", "Clear FX"),
     ("Ctrl+Q", "Quit"),
 ]
 
@@ -384,13 +425,15 @@ def draw_controls_guide(surface, top_y):
 
     heading_font = get_font(22, bold=True)
     heading_rect = draw_centered_text(
-        surface, "Controls", heading_font, (255, 255, 255), left_panel_center_x, top_y + 12
+        surface, "Controls", heading_font, (255, 255, 255), left_panel_center_x, top_y + 10
     )
 
     row_font = get_font(16)
-    row_y = heading_rect.bottom + 10
+    row_y = heading_rect.bottom + 8
     row_rects = []
     for key_text, action_text in CONTROLS_GUIDE:
+        if key_text == "V":
+            action_text = "Anim: On" if LINE_CLEAR_ANIMATION_ENABLED else "Anim: Off"
         key_label = row_font.render(key_text, 1, (135, 206, 250))
         action_label = row_font.render(action_text, 1, (215, 215, 215))
 
@@ -401,7 +444,7 @@ def draw_controls_guide(surface, top_y):
         surface.blit(action_label, action_rect)
         row_rects.append((key_rect, action_rect))
 
-        row_y += max(key_rect.height, action_rect.height) + 6
+        row_y += max(key_rect.height, action_rect.height) + 4
 
     return heading_rect, row_rects
 
@@ -536,13 +579,20 @@ def is_quit_shortcut(event, allow_plain_q=False):
 def toggle_color_mode(current_piece, next_pieces, locked_positions=None):
     global USE_UNIFORM_PIECE_COLOR
     USE_UNIFORM_PIECE_COLOR = not USE_UNIFORM_PIECE_COLOR
-    current_piece.color = get_piece_color(current_piece.shape)
+    if current_piece is not None:
+        current_piece.color = get_piece_color(current_piece.shape)
     for piece in next_pieces:
         piece.color = get_piece_color(piece.shape)
     if USE_UNIFORM_PIECE_COLOR and locked_positions is not None:
         for pos in locked_positions:
             locked_positions[pos] = UNIFORM_PIECE_COLOR
     return USE_UNIFORM_PIECE_COLOR
+
+
+def toggle_line_clear_animation():
+    global LINE_CLEAR_ANIMATION_ENABLED
+    LINE_CLEAR_ANIMATION_ENABLED = not LINE_CLEAR_ANIMATION_ENABLED
+    return LINE_CLEAR_ANIMATION_ENABLED
 
 
 PAUSE_KEYS = (pygame.K_p, pygame.K_ESCAPE)
@@ -594,6 +644,8 @@ def main(win):  # *
     run = True
     quit_game = False
     paused = False
+    clearing_rows = []
+    clear_anim_elapsed = 0
     current_piece = get_shape()
     next_pieces = create_next_pieces()
     clock = pygame.time.Clock()
@@ -643,6 +695,8 @@ def main(win):  # *
                     next_pieces = create_next_pieces()
                     change_piece = False
                     paused = False
+                    clearing_rows = []
+                    clear_anim_elapsed = 0
                     fall_time = 0
                     fall_speed = 1.0
                     level_time = 0
@@ -656,7 +710,18 @@ def main(win):  # *
                     toggle_color_mode(current_piece, next_pieces, locked_positions)
                     continue
 
-                if paused:
+                if event.key == pygame.K_v:
+                    enabled = toggle_line_clear_animation()
+                    if not enabled and clearing_rows:
+                        score += remove_and_shift_rows(locked_positions, clearing_rows) * 10
+                        clearing_rows = []
+                        clear_anim_elapsed = 0
+                        current_piece = pop_next_piece(next_pieces)
+                        fall_time = 0
+                        grid = create_grid(locked_positions)
+                    continue
+
+                if paused or clearing_rows:
                     continue
 
                 if event.key in (pygame.K_LEFT, pygame.K_a):
@@ -694,43 +759,69 @@ def main(win):  # *
         if not run:
             break
 
-        if not paused and not change_piece:
-            fall_time += dt
-            level_time += dt
-
-            level_time, fall_speed = update_fall_speed(level_time, fall_speed)
-
-            if fall_time / 1000 > fall_speed:
-                fall_time = 0
-                if not try_move_piece(current_piece, grid, dy=1) and current_piece.y >= 0:
-                    change_piece = True
-
-            for _ in range(left_repeat.update(dt)):
-                try_move_piece(current_piece, grid, dx=-1)
-            for _ in range(right_repeat.update(dt)):
-                try_move_piece(current_piece, grid, dx=1)
-            for _ in range(down_repeat.update(dt)):
-                if try_move_piece(current_piece, grid, dy=1):
+        if clearing_rows:
+            if not paused:
+                clear_anim_elapsed += dt
+                if clear_anim_elapsed >= LINE_CLEAR_ANIM_DURATION_MS:
+                    score += remove_and_shift_rows(locked_positions, clearing_rows) * 10
+                    clearing_rows = []
+                    clear_anim_elapsed = 0
+                    current_piece = pop_next_piece(next_pieces)
                     fall_time = 0
-                elif current_piece.y >= 0:
-                    change_piece = True
-                    break
+                    grid = create_grid(locked_positions)
 
-        shape_pos = convert_shape_format(current_piece)
+            if clearing_rows:
+                apply_line_clear_animation(grid, clearing_rows, clear_anim_elapsed)
 
-        for i in range(len(shape_pos)):
-            x, y = shape_pos[i]
-            if y > -1:
-                grid[y][x] = current_piece.color
+        if not clearing_rows:
+            if not paused and not change_piece:
+                fall_time += dt
+                level_time += dt
 
-        if not paused and change_piece:
-            for pos in shape_pos:
-                p = (pos[0], pos[1])
-                locked_positions[p] = current_piece.color
-            current_piece = pop_next_piece(next_pieces)
-            change_piece = False
-            fall_time = 0
-            score += clear_rows(grid, locked_positions) * 10
+                level_time, fall_speed = update_fall_speed(level_time, fall_speed)
+
+                if fall_time / 1000 > fall_speed:
+                    fall_time = 0
+                    if (
+                        not try_move_piece(current_piece, grid, dy=1)
+                        and current_piece.y >= 0
+                    ):
+                        change_piece = True
+
+                for _ in range(left_repeat.update(dt)):
+                    try_move_piece(current_piece, grid, dx=-1)
+                for _ in range(right_repeat.update(dt)):
+                    try_move_piece(current_piece, grid, dx=1)
+                for _ in range(down_repeat.update(dt)):
+                    if try_move_piece(current_piece, grid, dy=1):
+                        fall_time = 0
+                    elif current_piece.y >= 0:
+                        change_piece = True
+                        break
+
+            shape_pos = convert_shape_format(current_piece)
+
+            for i in range(len(shape_pos)):
+                x, y = shape_pos[i]
+                if y > -1:
+                    grid[y][x] = current_piece.color
+
+            if not paused and change_piece:
+                for pos in shape_pos:
+                    p = (pos[0], pos[1])
+                    locked_positions[p] = current_piece.color
+                change_piece = False
+                fall_time = 0
+                full_rows = find_full_rows(grid)
+                if full_rows and LINE_CLEAR_ANIMATION_ENABLED:
+                    clearing_rows = full_rows
+                    clear_anim_elapsed = 0
+                    current_piece = None
+                    down_repeat.release()
+                    apply_line_clear_animation(grid, clearing_rows, clear_anim_elapsed)
+                else:
+                    score += remove_and_shift_rows(locked_positions, full_rows) * 10
+                    current_piece = pop_next_piece(next_pieces)
 
         draw_window(win, grid, score, last_score)
         draw_next_shapes(next_pieces, win)
@@ -738,7 +829,7 @@ def main(win):  # *
             draw_pause_overlay(win)
         pygame.display.update()
 
-        if not paused and check_lost(locked_positions):
+        if not paused and not clearing_rows and check_lost(locked_positions):
             draw_text_middle(win, "YOU LOST!", 80, (255, 255, 255))
             pygame.display.update()
             pygame.time.delay(1500)
@@ -801,14 +892,21 @@ def parse_args(argv=None):
         action="store_true",
         help="Use classic multi-color pieces instead of uniform color with outline.",
     )
+    parser.add_argument(
+        "--no-animation",
+        action="store_true",
+        help="Disable line-clear animation for instant row clears.",
+    )
     return parser.parse_args(argv)
 
 
 def run_game(argv=None):
-    global USE_UNIFORM_PIECE_COLOR
+    global USE_UNIFORM_PIECE_COLOR, LINE_CLEAR_ANIMATION_ENABLED
     args = parse_args(argv)
     if args.multicolor:
         USE_UNIFORM_PIECE_COLOR = False
+    if args.no_animation:
+        LINE_CLEAR_ANIMATION_ENABLED = False
     pygame.init()
     win = pygame.display.set_mode((screen_width, screen_height))
     pygame.display.set_caption("Tetris")
