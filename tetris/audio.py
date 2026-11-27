@@ -1,6 +1,5 @@
 import array
 import io
-import math
 import wave
 
 import pygame

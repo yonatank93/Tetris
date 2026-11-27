@@ -2,7 +2,10 @@ import copy
 import json
 from pathlib import Path
 
-import pygame
+try:
+    import pygame
+except ImportError:
+    pygame = None
 
 FILE_DIR = Path(__file__).parent
 SCORE_FILE = FILE_DIR / "scores.txt"
@@ -55,17 +58,21 @@ PREVIEW_SLOT_HEIGHT = 115
 HOLD_BOX_WIDTH = 140
 HOLD_BOX_HEIGHT = 105
 
-PAUSE_KEYS = (pygame.K_p, pygame.K_ESCAPE)
-MODIFIER_KEYS = (
-    pygame.K_LCTRL,
-    pygame.K_RCTRL,
-    pygame.K_LSHIFT,
-    pygame.K_RSHIFT,
-    pygame.K_LALT,
-    pygame.K_RALT,
-    pygame.K_LMETA,
-    pygame.K_RMETA,
-)
+if pygame is not None:
+    PAUSE_KEYS = (pygame.K_p, pygame.K_ESCAPE)
+    MODIFIER_KEYS = (
+        pygame.K_LCTRL,
+        pygame.K_RCTRL,
+        pygame.K_LSHIFT,
+        pygame.K_RSHIFT,
+        pygame.K_LALT,
+        pygame.K_RALT,
+        pygame.K_LMETA,
+        pygame.K_RMETA,
+    )
+else:
+    PAUSE_KEYS = ()
+    MODIFIER_KEYS = ()
 
 DEFAULT_KEYBINDS = {
     "move_left": ["left", "a"],
@@ -127,7 +134,7 @@ def format_key_name(key_name):
 
 
 def key_name_to_code(key_name):
-    if not key_name:
+    if not key_name or pygame is None:
         return None
     try:
         return pygame.key.key_code(key_name)
@@ -136,7 +143,7 @@ def key_name_to_code(key_name):
 
 
 def key_code_to_name(key_code):
-    if key_code is None:
+    if key_code is None or pygame is None:
         return None
     return pygame.key.name(key_code)
 

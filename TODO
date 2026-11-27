@@ -10,3 +10,6 @@
 * TODO Packaging
   - [x] Add setup.py
   - [x] A way to start the game from command line
+
+* TODO Future Polish
+  - [ ] Refine desktop chiptune playback / optional external OGG track in audio.py

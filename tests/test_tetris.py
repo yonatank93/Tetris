@@ -694,7 +694,6 @@ class TestStage8PackagingAndCLI(unittest.TestCase):
         ast.parse(setup_source)
         self.assertIn("tetris=tetris.main:run_game", setup_source)
         self.assertIn("screen.json", setup_source)
-        self.assertIn("scores.txt", setup_source)
 
         pyproject_source = pyproject_path.read_text(encoding="utf-8")
         self.assertIn("setuptools.build_meta", pyproject_source)
@@ -1641,6 +1640,72 @@ class TestStage17MenusAndSettingsUI(unittest.TestCase):
         finally:
             tetris_main.clear_font_cache()
             pygame.quit()
+
+
+class TestStage20WebEngineAndCleanup(unittest.TestCase):
+    def test_web_engine_runs_pure_python_without_pygame(self):
+        repo_root = Path(__file__).resolve().parent.parent
+        code = (
+            "import json, sys; "
+            "sys.modules['pygame'] = None; "
+            "from tetris import web_engine; "
+            "s = json.loads(web_engine.dispatch('init', json.dumps({'high_score': 50}))); "
+            "assert s['high_score'] == 50; "
+            "assert len(s['grid']) == 20 and len(s['grid'][0]) == 10; "
+            "assert len(s['next_pieces']) == 3; "
+            "s2 = json.loads(web_engine.dispatch('press', json.dumps({'action': 'hold'}))); "
+            "assert s2['hold'] is not None and not s2['can_hold']; "
+            "s3 = json.loads(web_engine.dispatch('press', json.dumps({'action': 'hard_drop'}))); "
+            "assert s3['score'] > 0 and 'hard_drop' in s3['events']; "
+            "print('PURE_PYTHON_OK')"
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", code],
+            cwd=str(repo_root),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("PURE_PYTHON_OK", proc.stdout)
+
+    def test_web_tetris_game_movement_animation_pause_and_options(self):
+        from tetris.web_engine import WebTetrisGame
+
+        game = WebTetrisGame(high_score=100, line_clear_animation=True)
+        state = game.get_state()
+        self.assertEqual(state["level"], 1)
+        self.assertEqual(state["lines"], 0)
+        self.assertTrue(len(state["ghost"]) == 4)
+
+        # Toggle ghost off
+        state = game.press("toggle_ghost")
+        self.assertFalse(state["ghost_piece"])
+        self.assertEqual(state["ghost"], [])
+
+        # Pause freezes gravity
+        y_before = game.current_piece.y
+        game.set_paused(True)
+        game.step(2000)
+        self.assertEqual(game.current_piece.y, y_before)
+        game.set_paused(False)
+
+        # Complete a row and verify animation lifecycle + line_clear event
+        c = tetris_main.UNIFORM_PIECE_COLOR
+        game.locked_positions = {(x, 19): c for x in range(10) if x not in (3, 4, 5, 6)}
+        game.current_piece = tetris_main.Piece(5, 5, tetris_shapes.I)
+        game.current_piece.rotation = 1
+        s_drop = game.press("hard_drop")
+        self.assertTrue(s_drop["clearing"])
+        self.assertIn("hard_drop", s_drop["events"])
+
+        # Advance animation past 260ms -> clears row, adds 100 pts, emits line_clear
+        s_done = game.step(150)
+        self.assertTrue(s_done["clearing"])
+        s_done = game.step(150)
+        self.assertFalse(s_done["clearing"])
+        self.assertEqual(s_done["lines"], 1)
+        self.assertIn("line_clear", s_done["events"])
 
 
 if __name__ == "__main__":

@@ -10,7 +10,7 @@ setup(
     long_description=README,
     long_description_content_type="text/markdown",
     packages=find_packages(include=["tetris", "tetris.*"]),
-    package_data={"tetris": ["screen.json", "scores.txt"]},
+    package_data={"tetris": ["screen.json"]},
     include_package_data=True,
     python_requires=">=3.8",
     install_requires=["pygame"],
