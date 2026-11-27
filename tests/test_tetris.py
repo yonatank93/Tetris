@@ -1106,5 +1106,57 @@ class TestStage11LineClearAnimation(unittest.TestCase):
             pygame.quit()
 
 
+class TestStage12ModularAndSettings(unittest.TestCase):
+    def test_modules_import_cleanly(self):
+        from tetris import config, engine, renderer
+
+        self.assertTrue(hasattr(config, "Settings"))
+        self.assertTrue(hasattr(engine, "Piece"))
+        self.assertTrue(hasattr(renderer, "draw_window"))
+
+    def test_settings_save_load_defaults_and_keybinds(self):
+        from tetris.config import Settings
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "settings.json"
+            # Missing file falls back to defaults
+            s = Settings.load(path)
+            self.assertTrue(s.use_uniform_piece_color)
+            self.assertTrue(s.line_clear_animation)
+            self.assertTrue(s.ghost_piece)
+            self.assertFalse(s.muted)
+            self.assertTrue(s.matches("move_left", pygame.K_LEFT))
+            self.assertTrue(s.matches("move_left", pygame.K_a))
+            self.assertEqual(s.format_keybind("move_left"), "Left / A")
+
+            # Mutate, rebind primary & alt, clamp volumes, save & reload
+            s.use_uniform_piece_color = False
+            s.muted = True
+            s.set_music_volume(1.5)
+            s.set_sfx_volume(-0.2)
+            s.set_keybind("hard_drop", 1, pygame.K_x)
+            s.save(path)
+
+            loaded = Settings.load(path)
+            self.assertFalse(loaded.use_uniform_piece_color)
+            self.assertTrue(loaded.muted)
+            self.assertEqual(loaded.music_volume, 1.0)
+            self.assertEqual(loaded.sfx_volume, 0.0)
+            self.assertTrue(loaded.matches("hard_drop", pygame.K_SPACE))
+            self.assertTrue(loaded.matches("hard_drop", pygame.K_x))
+            self.assertEqual(loaded.format_keybind("hard_drop"), "Space / X")
+
+            # Reset restores defaults
+            loaded.reset_defaults()
+            self.assertTrue(loaded.use_uniform_piece_color)
+            self.assertFalse(loaded.muted)
+            self.assertFalse(loaded.matches("hard_drop", pygame.K_x))
+
+            # Corrupt file falls back cleanly
+            path.write_text("{bad json", encoding="utf-8")
+            corrupt = Settings.load(path)
+            self.assertTrue(corrupt.use_uniform_piece_color)
+
+
 if __name__ == "__main__":
     unittest.main()
