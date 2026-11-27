@@ -3,7 +3,8 @@ import argparse
 import pygame
 
 try:
-    from . import config, engine, renderer
+    from . import audio, config, engine, renderer
+    from .audio import AudioManager
     from .config import (
         BLOCK_OUTLINE_COLOR,
         BLOCK_OUTLINE_WIDTH,
@@ -85,9 +86,11 @@ try:
         get_shape_preview_rects,
     )
 except ImportError:
+    import audio
     import config
     import engine
     import renderer
+    from audio import AudioManager
     from config import (
         BLOCK_OUTLINE_COLOR,
         BLOCK_OUTLINE_WIDTH,
@@ -223,11 +226,14 @@ def toggle_ghost_piece():
     return GHOST_PIECE_ENABLED
 
 
-def main(win):
+def main(win, audio_manager=None):
     config.USE_UNIFORM_PIECE_COLOR = USE_UNIFORM_PIECE_COLOR
     config.LINE_CLEAR_ANIMATION_ENABLED = LINE_CLEAR_ANIMATION_ENABLED
     config.GHOST_PIECE_ENABLED = GHOST_PIECE_ENABLED
     reset_bag()
+
+    if audio_manager is not None:
+        audio_manager.start_music()
 
     last_score = max_score()
     locked_positions = {}
@@ -254,14 +260,25 @@ def main(win):
     right_repeat = KeyRepeat(HORIZONTAL_REPEAT_DELAY_MS, HORIZONTAL_REPEAT_INTERVAL_MS)
     down_repeat = KeyRepeat(SOFT_DROP_INTERVAL_MS, SOFT_DROP_INTERVAL_MS)
 
+    def _play_sfx(name):
+        if audio_manager is not None:
+            audio_manager.play_sfx(name)
+
     def _finish_row_clear(rows_to_clear):
         nonlocal score, lines_cleared, level, fall_speed
         cleared = remove_and_shift_rows(locked_positions, rows_to_clear)
         if cleared > 0:
+            prev_level = level
             score += calculate_line_score(cleared, level)
             lines_cleared += cleared
             level = calculate_level(lines_cleared)
             fall_speed = fall_speed_for_level(level)
+            if level > prev_level:
+                _play_sfx("level_up")
+            elif cleared >= 4:
+                _play_sfx("tetris_clear")
+            else:
+                _play_sfx("line_clear")
         return cleared
 
     while run:
@@ -286,9 +303,24 @@ def main(win):
 
                 if event.key in PAUSE_KEYS:
                     paused = not paused
+                    if audio_manager is not None:
+                        if paused:
+                            audio_manager.pause_music()
+                        else:
+                            audio_manager.unpause_music()
                     left_repeat.release()
                     right_repeat.release()
                     down_repeat.release()
+                    continue
+
+                if event.key == pygame.K_m and audio_manager is not None:
+                    audio_manager.toggle_mute()
+                    continue
+                if event.key in (pygame.K_MINUS, pygame.K_LEFTBRACKET) and audio_manager is not None:
+                    audio_manager.adjust_volume(-0.1)
+                    continue
+                if event.key in (pygame.K_EQUALS, pygame.K_RIGHTBRACKET) and audio_manager is not None:
+                    audio_manager.adjust_volume(0.1)
                     continue
 
                 if event.key == pygame.K_r:
@@ -304,6 +336,8 @@ def main(win):
                     can_hold = True
                     change_piece = False
                     paused = False
+                    if audio_manager is not None:
+                        audio_manager.unpause_music()
                     clearing_rows = []
                     clear_anim_elapsed = 0
                     fall_time = 0
@@ -342,11 +376,13 @@ def main(win):
                     continue
 
                 if event.key in (pygame.K_LEFT, pygame.K_a):
-                    try_move_piece(current_piece, grid, dx=-1)
+                    if try_move_piece(current_piece, grid, dx=-1):
+                        _play_sfx("move")
                     left_repeat.press()
                     right_repeat.release()
                 elif event.key in (pygame.K_RIGHT, pygame.K_d):
-                    try_move_piece(current_piece, grid, dx=1)
+                    if try_move_piece(current_piece, grid, dx=1):
+                        _play_sfx("move")
                     right_repeat.press()
                     left_repeat.release()
                 elif event.key in (pygame.K_DOWN, pygame.K_s):
@@ -357,12 +393,15 @@ def main(win):
                         change_piece = True
                     down_repeat.press()
                 elif event.key in (pygame.K_UP, pygame.K_w):
-                    try_rotate_piece(current_piece, grid, direction=1)
+                    if try_rotate_piece(current_piece, grid, direction=1):
+                        _play_sfx("rotate")
                 elif event.key == pygame.K_z:
-                    try_rotate_piece(current_piece, grid, direction=-1)
+                    if try_rotate_piece(current_piece, grid, direction=-1):
+                        _play_sfx("rotate")
                 elif event.key == pygame.K_SPACE:
                     dropped = hard_drop(current_piece, grid)
                     score += dropped * config.HARD_DROP_POINTS_PER_CELL
+                    _play_sfx("hard_drop")
                     fall_time = 0
                     change_piece = True
                     down_repeat.release()
@@ -375,6 +414,7 @@ def main(win):
                         shape_fn=get_shape,
                     )
                     if swapped:
+                        _play_sfx("hold")
                         can_hold = False
                         fall_time = 0
                         down_repeat.release()
@@ -420,9 +460,11 @@ def main(win):
                         change_piece = True
 
                 for _ in range(left_repeat.update(dt)):
-                    try_move_piece(current_piece, grid, dx=-1)
+                    if try_move_piece(current_piece, grid, dx=-1):
+                        _play_sfx("move")
                 for _ in range(right_repeat.update(dt)):
-                    try_move_piece(current_piece, grid, dx=1)
+                    if try_move_piece(current_piece, grid, dx=1):
+                        _play_sfx("move")
                 for _ in range(down_repeat.update(dt)):
                     if try_move_piece(current_piece, grid, dy=1):
                         score += config.SOFT_DROP_POINTS_PER_CELL
@@ -477,16 +519,21 @@ def main(win):
         pygame.display.update()
 
         if not paused and not clearing_rows and check_lost(locked_positions):
+            if audio_manager is not None:
+                audio_manager.stop_music()
+                audio_manager.play_sfx("game_over")
             draw_text_middle(win, "YOU LOST!", 80, (255, 255, 255))
             pygame.display.update()
             pygame.time.delay(1500)
             run = False
             update_score(score)
 
+    if audio_manager is not None:
+        audio_manager.stop_music()
     return not quit_game
 
 
-def main_menu(win):
+def main_menu(win, audio_manager=None):
     run = True
     clock = pygame.time.Clock()
     while run:
@@ -503,7 +550,11 @@ def main_menu(win):
                     break
                 if event.key in MODIFIER_KEYS:
                     continue
-                if not main(win):
+                if audio_manager is not None:
+                    keep_going = main(win, audio_manager=audio_manager)
+                else:
+                    keep_going = main(win)
+                if not keep_going:
                     run = False
                     break
 
@@ -531,25 +582,46 @@ def parse_args(argv=None):
         action="store_true",
         help="Disable ghost piece landing preview.",
     )
+    parser.add_argument(
+        "--mute",
+        action="store_true",
+        help="Start with background music and sound effects muted.",
+    )
     return parser.parse_args(argv)
 
 
 def run_game(argv=None):
     global USE_UNIFORM_PIECE_COLOR, LINE_CLEAR_ANIMATION_ENABLED, GHOST_PIECE_ENABLED
     args = parse_args(argv)
+    settings = Settings.load()
     if args.multicolor:
-        USE_UNIFORM_PIECE_COLOR = False
-        config.USE_UNIFORM_PIECE_COLOR = False
+        settings.use_uniform_piece_color = False
     if args.no_animation:
-        LINE_CLEAR_ANIMATION_ENABLED = False
-        config.LINE_CLEAR_ANIMATION_ENABLED = False
+        settings.line_clear_animation = False
     if args.no_ghost:
-        GHOST_PIECE_ENABLED = False
-        config.GHOST_PIECE_ENABLED = False
+        settings.ghost_piece = False
+    if args.mute:
+        settings.muted = True
+
+    USE_UNIFORM_PIECE_COLOR = settings.use_uniform_piece_color
+    config.USE_UNIFORM_PIECE_COLOR = settings.use_uniform_piece_color
+    LINE_CLEAR_ANIMATION_ENABLED = settings.line_clear_animation
+    config.LINE_CLEAR_ANIMATION_ENABLED = settings.line_clear_animation
+    GHOST_PIECE_ENABLED = settings.ghost_piece
+    config.GHOST_PIECE_ENABLED = settings.ghost_piece
+
     pygame.init()
     win = pygame.display.set_mode((screen_width, screen_height))
     pygame.display.set_caption("Tetris")
-    main_menu(win)
+    audio_mgr = AudioManager(
+        music_volume=settings.music_volume,
+        sfx_volume=settings.sfx_volume,
+        muted=settings.muted,
+    )
+    try:
+        main_menu(win, audio_manager=audio_mgr)
+    finally:
+        audio_mgr.shutdown()
 
 
 if __name__ == "__main__":

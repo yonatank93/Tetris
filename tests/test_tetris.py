@@ -1371,5 +1371,82 @@ class TestStage15ClassicScoringAndLevels(unittest.TestCase):
             pygame.quit()
 
 
+class TestStage16AudioAndChiptune(unittest.TestCase):
+    def test_korobeiniki_and_sfx_wav_generation(self):
+        import io
+        import time
+        import wave
+        from tetris import audio
+
+        start = time.perf_counter()
+        music_wav = audio.generate_korobeiniki_wav()
+        sfx_map = audio.generate_sfx_wavs()
+        elapsed = time.perf_counter() - start
+
+        # Synthesis should be fast (< 2s) and produce valid 16-bit mono WAV
+        self.assertLess(elapsed, 2.0)
+        with wave.open(io.BytesIO(music_wav), "rb") as wf:
+            self.assertEqual(wf.getnchannels(), 1)
+            self.assertEqual(wf.getsampwidth(), 2)
+            self.assertEqual(wf.getframerate(), audio.SAMPLE_RATE)
+            self.assertGreater(wf.getnframes(), audio.SAMPLE_RATE * 10)
+
+        for name in (
+            "move",
+            "rotate",
+            "hold",
+            "hard_drop",
+            "line_clear",
+            "tetris_clear",
+            "level_up",
+            "game_over",
+        ):
+            self.assertIn(name, sfx_map)
+            with wave.open(io.BytesIO(sfx_map[name]), "rb") as wf:
+                self.assertEqual(wf.getnchannels(), 1)
+                self.assertGreater(wf.getnframes(), 100)
+
+    def test_audio_manager_volume_mute_and_headless_safety(self):
+        from tetris.audio import AudioManager
+
+        mgr = AudioManager(music_volume=0.5, sfx_volume=0.7, muted=False, init_mixer=False)
+        self.assertFalse(mgr.available)
+        # Safe no-op calls when mixer unavailable
+        mgr.start_music()
+        mgr.pause_music()
+        mgr.unpause_music()
+        mgr.play_sfx("move")
+        mgr.stop_music()
+
+        # Volume clamping and mute toggle
+        self.assertEqual(mgr.set_music_volume(1.4), 1.0)
+        self.assertEqual(mgr.set_sfx_volume(-0.5), 0.0)
+        self.assertTrue(mgr.toggle_mute())
+        self.assertTrue(mgr.muted)
+        mgr.adjust_volume(0.1)
+        self.assertFalse(mgr.muted)
+        self.assertAlmostEqual(mgr.sfx_volume, 0.1)
+
+        # CLI --mute flag
+        self.assertFalse(tetris_main.parse_args([]).mute)
+        self.assertTrue(tetris_main.parse_args(["--mute"]).mute)
+
+    def test_audio_manager_initializes_under_dummy_driver(self):
+        from tetris.audio import AudioManager
+
+        pygame.init()
+        try:
+            mgr = AudioManager(music_volume=0.4, sfx_volume=0.6, muted=False)
+            self.assertTrue(mgr.available)
+            mgr.start_music()
+            mgr.play_sfx("rotate")
+            mgr.pause_music()
+            mgr.unpause_music()
+            mgr.toggle_mute()
+            mgr.shutdown()
+        finally:
+            pygame.quit()
+
+
 if __name__ == "__main__":
     unittest.main()
