@@ -324,5 +324,101 @@ class TestStage3ControlsAndRendering(unittest.TestCase):
             pygame.quit()
 
 
+class TestStage4Layout(unittest.TestCase):
+    def tearDown(self):
+        tetris_main.clear_font_cache()
+
+    def test_playfield_has_top_and_bottom_margins(self):
+        self.assertGreater(tetris_main.top_left_y, 0)
+        self.assertLess(
+            tetris_main.top_left_y + tetris_main.play_height,
+            tetris_main.screen_height,
+        )
+
+    def test_scores_stay_inside_left_sidebar_without_overlapping_board(self):
+        pygame.init()
+        try:
+            surface = pygame.Surface(
+                (tetris_main.screen_width, tetris_main.screen_height)
+            )
+            grid = tetris_main.create_grid()
+            rects = tetris_main.draw_window(
+                surface, grid, score=123456, last_score=999999
+            )
+            playfield_rect = pygame.Rect(
+                tetris_main.top_left_x,
+                tetris_main.top_left_y,
+                tetris_main.play_width,
+                tetris_main.play_height,
+            )
+
+            # Title stays above playfield and within window
+            self.assertGreaterEqual(rects["title"].top, 0)
+            self.assertLessEqual(rects["title"].bottom, playfield_rect.top)
+
+            # High Score and Score sit strictly inside left column, stacked vertically
+            for key in (
+                "high_score_label",
+                "high_score_value",
+                "score_label",
+                "score_value",
+            ):
+                rect = rects[key]
+                self.assertGreaterEqual(rect.left, 0)
+                self.assertLess(rect.right, playfield_rect.left)
+                self.assertFalse(rect.colliderect(playfield_rect))
+
+            self.assertLess(rects["high_score_label"].bottom, rects["high_score_value"].top)
+            self.assertLess(rects["high_score_value"].bottom, rects["score_label"].top)
+            self.assertLess(rects["score_label"].bottom, rects["score_value"].top)
+        finally:
+            tetris_main.clear_font_cache()
+            pygame.quit()
+
+    def test_next_shape_centered_inside_right_sidebar_for_all_shapes(self):
+        pygame.init()
+        try:
+            surface = pygame.Surface(
+                (tetris_main.screen_width, tetris_main.screen_height)
+            )
+            right_edge_of_board = tetris_main.top_left_x + tetris_main.play_width
+            right_center_x = (right_edge_of_board + tetris_main.screen_width) / 2
+
+            for shape_template in tetris_shapes.shapes:
+                piece = tetris_main.Piece(5, 0, shape_template)
+                heading_rect, preview_rects = tetris_main.draw_next_shape(piece, surface)
+
+                self.assertGreater(heading_rect.left, right_edge_of_board)
+                self.assertLess(heading_rect.right, tetris_main.screen_width)
+                self.assertEqual(len(preview_rects), 4)
+
+                min_left = min(r.left for r in preview_rects)
+                max_right = max(r.right for r in preview_rects)
+                self.assertGreater(min_left, right_edge_of_board)
+                self.assertLess(max_right, tetris_main.screen_width)
+                self.assertAlmostEqual(
+                    (min_left + max_right) / 2, right_center_x, delta=1
+                )
+        finally:
+            tetris_main.clear_font_cache()
+            pygame.quit()
+
+    def test_red_border_drawn_over_grid_lines(self):
+        pygame.init()
+        try:
+            surface = pygame.Surface(
+                (tetris_main.screen_width, tetris_main.screen_height)
+            )
+            grid = tetris_main.create_grid()
+            tetris_main.draw_window(surface, grid, score=10, last_score=20)
+            # Check a pixel on the right red border aligned with a horizontal grid line
+            border_x = tetris_main.top_left_x + tetris_main.play_width - 1
+            grid_line_y = tetris_main.top_left_y + 3 * tetris_main.block_size
+            self.assertEqual(surface.get_at((border_x, grid_line_y))[:3], (255, 0, 0))
+        finally:
+            tetris_main.clear_font_cache()
+            pygame.quit()
+
+
 if __name__ == "__main__":
     unittest.main()

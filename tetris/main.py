@@ -19,8 +19,9 @@ screen_height = screen["screen_height"]
 play_width = screen["play_width"]
 play_height = screen["play_height"]
 block_size = screen["block_size"]
+BOTTOM_MARGIN = 20
 top_left_x = (screen_width - play_width) // 2
-top_left_y = screen_height - play_height
+top_left_y = screen_height - play_height - BOTTOM_MARGIN
 
 
 pygame.font.init()
@@ -155,6 +156,13 @@ class KeyRepeat:
         return triggers
 
 
+def draw_centered_text(surface, text, font, color, center_x, y):
+    label = font.render(text, 1, color)
+    rect = label.get_rect(midtop=(int(center_x), int(y)))
+    surface.blit(label, rect)
+    return rect
+
+
 def draw_text_middle(surface, text, size, color):
     font = get_font(size, bold=True)
     label = font.render(text, 1, color)
@@ -177,7 +185,7 @@ def draw_grid(surface, grid):
             surface,
             (128, 128, 128),
             (sx, sy + i * block_size),
-            (sx + play_width, sy + i * block_size),
+            (sx + play_width - 1, sy + i * block_size),
         )
     if grid:
         for j in range(len(grid[0])):
@@ -185,7 +193,7 @@ def draw_grid(surface, grid):
                 surface,
                 (128, 128, 128),
                 (sx + j * block_size, sy),
-                (sx + j * block_size, sy + play_height),
+                (sx + j * block_size, sy + play_height - 1),
             )
 
 
@@ -208,26 +216,52 @@ def clear_rows(grid, locked):
     return len(cleared_rows)
 
 
+def get_shape_preview_rects(shape, center_x, top_y):
+    shape_format = shape.shape[shape.rotation % len(shape.shape)]
+    cells = [
+        (j, i)
+        for i, line in enumerate(shape_format)
+        for j, column in enumerate(line)
+        if column == "0"
+    ]
+    if not cells:
+        return []
+
+    min_j = min(j for j, _ in cells)
+    max_j = max(j for j, _ in cells)
+    min_i = min(i for _, i in cells)
+
+    piece_width = (max_j - min_j + 1) * block_size
+    start_x = int(center_x - piece_width / 2)
+    start_y = int(top_y)
+
+    return [
+        pygame.Rect(
+            start_x + (j - min_j) * block_size,
+            start_y + (i - min_i) * block_size,
+            block_size,
+            block_size,
+        )
+        for j, i in cells
+    ]
+
+
 def draw_next_shape(shape, surface):
-    font = get_font(30)
-    label = font.render("Next Shape", 1, (255, 255, 255))
+    font = get_font(28)
+    right_panel_x = top_left_x + play_width
+    right_panel_center_x = right_panel_x + (screen_width - right_panel_x) / 2
 
-    sx = top_left_x + play_width + 50
-    sy = top_left_y + play_height / 2 - 100
-    format = shape.shape[shape.rotation % len(shape.shape)]
+    heading_rect = draw_centered_text(
+        surface, "Next Shape", font, (255, 255, 255), right_panel_center_x, top_left_y + 120
+    )
 
-    for i, line in enumerate(format):
-        row = list(line)
-        for j, column in enumerate(row):
-            if column == "0":
-                pygame.draw.rect(
-                    surface,
-                    shape.color,
-                    (sx + j * block_size, sy + i * block_size, block_size, block_size),
-                    0,
-                )
+    preview_rects = get_shape_preview_rects(
+        shape, right_panel_center_x, heading_rect.bottom + 20
+    )
+    for rect in preview_rects:
+        pygame.draw.rect(surface, shape.color, rect, 0)
 
-    surface.blit(label, (sx + 10, sy - 30))
+    return heading_rect, preview_rects
 
 
 def update_score(nscore, score_file=SCORE_FILE):
@@ -249,26 +283,45 @@ def max_score(score_file=SCORE_FILE):
 def draw_window(surface, grid, score=0, last_score=0):
     surface.fill((0, 0, 0))
 
-    font = get_font(60)
-    label = font.render("Tetris", 1, (255, 255, 255))
+    title_font = get_font(48)
+    title_label = title_font.render("Tetris", 1, (255, 255, 255))
+    title_rect = title_label.get_rect(
+        center=(top_left_x + play_width // 2, top_left_y // 2)
+    )
+    surface.blit(title_label, title_rect)
 
-    surface.blit(label, (top_left_x + play_width / 2 - (label.get_width() / 2), 30))
+    # Left panel: High Score and Score stacked and centered
+    label_font = get_font(28)
+    left_panel_center_x = top_left_x / 2
 
-    # current score
-    font = get_font(30)
-    label = font.render("Score: " + str(score), 1, (255, 255, 255))
+    high_score_label_rect = draw_centered_text(
+        surface, "High Score", label_font, (255, 255, 255), left_panel_center_x, top_left_y + 120
+    )
+    high_score_val_rect = draw_centered_text(
+        surface,
+        str(last_score),
+        label_font,
+        (255, 255, 255),
+        left_panel_center_x,
+        high_score_label_rect.bottom + 8,
+    )
 
-    sx = top_left_x + play_width + 50
-    sy = top_left_y + play_height / 2 - 100
-
-    surface.blit(label, (sx + 20, sy + 160))
-    # last score
-    label = font.render("High Score: " + str(last_score), 1, (255, 255, 255))
-
-    sx = top_left_x - 200
-    sy = top_left_y + 200
-
-    surface.blit(label, (sx + 20, sy + 160))
+    score_label_rect = draw_centered_text(
+        surface,
+        "Score",
+        label_font,
+        (255, 255, 255),
+        left_panel_center_x,
+        high_score_val_rect.bottom + 40,
+    )
+    score_val_rect = draw_centered_text(
+        surface,
+        str(score),
+        label_font,
+        (255, 255, 255),
+        left_panel_center_x,
+        score_label_rect.bottom + 8,
+    )
 
     for i in range(len(grid)):
         for j in range(len(grid[i])):
@@ -284,12 +337,18 @@ def draw_window(surface, grid, score=0, last_score=0):
                 0,
             )
 
+    draw_grid(surface, grid)
     pygame.draw.rect(
         surface, (255, 0, 0), (top_left_x, top_left_y, play_width, play_height), 5
     )
 
-    draw_grid(surface, grid)
-    # pygame.display.update()
+    return {
+        "title": title_rect,
+        "high_score_label": high_score_label_rect,
+        "high_score_value": high_score_val_rect,
+        "score_label": score_label_rect,
+        "score_value": score_val_rect,
+    }
 
 
 MIN_FALL_SPEED = 0.12

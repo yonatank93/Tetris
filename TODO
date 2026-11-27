@@ -5,7 +5,7 @@
 
 * TODO Cosmetic update
   - [ ] Try one uniform pieces color with outline
-  - [ ] Move "Score" to the left column below "High Score"
+  - [x] Move "Score" to the left column below "High Score"
 
 * TODO Packaging
   - [ ] Add setup.py
