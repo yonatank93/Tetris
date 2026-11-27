@@ -312,6 +312,8 @@ def draw_window(
     ghost_positions=None,
     ghost_color=None,
     ghost_enabled=None,
+    level=1,
+    lines=0,
 ):
     surface.fill((0, 0, 0))
 
@@ -322,8 +324,9 @@ def draw_window(
     )
     surface.blit(title_label, title_rect)
 
-    # Left panel: High Score, Score, and Controls guide
-    label_font = get_font(24)
+    # Left panel: High Score, Score, Level/Lines, and Controls guide
+    label_font = get_font(22)
+    stat_font = get_font(19)
     left_panel_center_x = config.top_left_x / 2
 
     high_score_label_rect = draw_centered_text(
@@ -332,7 +335,7 @@ def draw_window(
         label_font,
         (255, 255, 255),
         left_panel_center_x,
-        config.top_left_y + 18,
+        config.top_left_y + 10,
     )
     high_score_val_rect = draw_centered_text(
         surface,
@@ -340,7 +343,7 @@ def draw_window(
         label_font,
         (255, 255, 255),
         left_panel_center_x,
-        high_score_label_rect.bottom + 4,
+        high_score_label_rect.bottom + 2,
     )
 
     score_label_rect = draw_centered_text(
@@ -349,7 +352,7 @@ def draw_window(
         label_font,
         (255, 255, 255),
         left_panel_center_x,
-        high_score_val_rect.bottom + 14,
+        high_score_val_rect.bottom + 8,
     )
     score_val_rect = draw_centered_text(
         surface,
@@ -357,12 +360,42 @@ def draw_window(
         label_font,
         (255, 255, 255),
         left_panel_center_x,
-        score_label_rect.bottom + 4,
+        score_label_rect.bottom + 2,
     )
 
+    # Level & Lines side-by-side below Score
+    col_left_x = config.top_left_x * 0.28
+    col_right_x = config.top_left_x * 0.72
+    stat_top_y = score_val_rect.bottom + 10
+
+    level_label_rect = draw_centered_text(
+        surface, "Level", stat_font, (200, 200, 200), col_left_x, stat_top_y
+    )
+    level_val_rect = draw_centered_text(
+        surface,
+        str(level),
+        stat_font,
+        (255, 255, 255),
+        col_left_x,
+        level_label_rect.bottom + 2,
+    )
+
+    lines_label_rect = draw_centered_text(
+        surface, "Lines", stat_font, (200, 200, 200), col_right_x, stat_top_y
+    )
+    lines_val_rect = draw_centered_text(
+        surface,
+        str(lines),
+        stat_font,
+        (255, 255, 255),
+        col_right_x,
+        lines_label_rect.bottom + 2,
+    )
+
+    stats_bottom = max(level_val_rect.bottom, lines_val_rect.bottom)
     controls_heading_rect, controls_rows = draw_controls_guide(
         surface,
-        score_val_rect.bottom + 16,
+        stats_bottom + 12,
         animation_enabled=animation_enabled,
         ghost_enabled=ghost_enabled,
     )
@@ -396,6 +429,10 @@ def draw_window(
         "high_score_value": high_score_val_rect,
         "score_label": score_label_rect,
         "score_value": score_val_rect,
+        "level_label": level_label_rect,
+        "level_value": level_val_rect,
+        "lines_label": lines_label_rect,
+        "lines_value": lines_val_rect,
         "controls_heading": controls_heading_rect,
         "controls_rows": controls_rows,
     }

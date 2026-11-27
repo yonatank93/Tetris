@@ -230,6 +230,23 @@ def update_fall_speed(level_time, fall_speed):
     return level_time, fall_speed
 
 
+def calculate_line_score(lines_cleared, level=1):
+    if lines_cleared <= 0:
+        return 0
+    base = config.LINE_CLEAR_POINTS.get(lines_cleared, lines_cleared * 200)
+    return base * max(1, level)
+
+
+def calculate_level(total_lines):
+    return 1 + max(0, total_lines) // config.LINES_PER_LEVEL
+
+
+def fall_speed_for_level(level):
+    lvl = max(1, level)
+    speed = config.BASE_FALL_SPEED * (0.82 ** (lvl - 1))
+    return max(config.MIN_LEVEL_FALL_SPEED, round(speed, 4))
+
+
 def try_move_piece(piece, grid, dx=0, dy=0):
     piece.x += dx
     piece.y += dy

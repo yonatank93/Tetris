@@ -47,10 +47,13 @@ try:
         Piece,
         SevenBagRandomizer,
         apply_line_clear_animation,
+        calculate_level,
+        calculate_line_score,
         check_lost,
         clear_rows,
         convert_shape_format,
         create_grid,
+        fall_speed_for_level,
         find_full_rows,
         get_ghost_positions,
         get_piece_color,
@@ -128,10 +131,13 @@ except ImportError:
         Piece,
         SevenBagRandomizer,
         apply_line_clear_animation,
+        calculate_level,
+        calculate_line_score,
         check_lost,
         clear_rows,
         convert_shape_format,
         create_grid,
+        fall_speed_for_level,
         find_full_rows,
         get_ghost_positions,
         get_piece_color,
@@ -239,13 +245,24 @@ def main(win):
     can_hold = True
     clock = pygame.time.Clock()
     fall_time = 0
-    fall_speed = 1.0
-    level_time = 0
+    lines_cleared = 0
+    level = calculate_level(lines_cleared)
+    fall_speed = fall_speed_for_level(level)
     score = 0
 
     left_repeat = KeyRepeat(HORIZONTAL_REPEAT_DELAY_MS, HORIZONTAL_REPEAT_INTERVAL_MS)
     right_repeat = KeyRepeat(HORIZONTAL_REPEAT_DELAY_MS, HORIZONTAL_REPEAT_INTERVAL_MS)
     down_repeat = KeyRepeat(SOFT_DROP_INTERVAL_MS, SOFT_DROP_INTERVAL_MS)
+
+    def _finish_row_clear(rows_to_clear):
+        nonlocal score, lines_cleared, level, fall_speed
+        cleared = remove_and_shift_rows(locked_positions, rows_to_clear)
+        if cleared > 0:
+            score += calculate_line_score(cleared, level)
+            lines_cleared += cleared
+            level = calculate_level(lines_cleared)
+            fall_speed = fall_speed_for_level(level)
+        return cleared
 
     while run:
         grid = create_grid(locked_positions)
@@ -290,8 +307,9 @@ def main(win):
                     clearing_rows = []
                     clear_anim_elapsed = 0
                     fall_time = 0
-                    fall_speed = 1.0
-                    level_time = 0
+                    lines_cleared = 0
+                    level = calculate_level(lines_cleared)
+                    fall_speed = fall_speed_for_level(level)
                     score = 0
                     left_repeat.release()
                     right_repeat.release()
@@ -307,7 +325,7 @@ def main(win):
                 if event.key == pygame.K_v:
                     enabled = toggle_line_clear_animation()
                     if not enabled and clearing_rows:
-                        score += remove_and_shift_rows(locked_positions, clearing_rows) * 10
+                        _finish_row_clear(clearing_rows)
                         clearing_rows = []
                         clear_anim_elapsed = 0
                         current_piece = pop_next_piece(next_pieces)
@@ -333,6 +351,7 @@ def main(win):
                     left_repeat.release()
                 elif event.key in (pygame.K_DOWN, pygame.K_s):
                     if try_move_piece(current_piece, grid, dy=1):
+                        score += config.SOFT_DROP_POINTS_PER_CELL
                         fall_time = 0
                     elif current_piece.y >= 0:
                         change_piece = True
@@ -342,7 +361,8 @@ def main(win):
                 elif event.key == pygame.K_z:
                     try_rotate_piece(current_piece, grid, direction=-1)
                 elif event.key == pygame.K_SPACE:
-                    hard_drop(current_piece, grid)
+                    dropped = hard_drop(current_piece, grid)
+                    score += dropped * config.HARD_DROP_POINTS_PER_CELL
                     fall_time = 0
                     change_piece = True
                     down_repeat.release()
@@ -374,7 +394,7 @@ def main(win):
             if not paused:
                 clear_anim_elapsed += dt
                 if clear_anim_elapsed >= LINE_CLEAR_ANIM_DURATION_MS:
-                    score += remove_and_shift_rows(locked_positions, clearing_rows) * 10
+                    _finish_row_clear(clearing_rows)
                     clearing_rows = []
                     clear_anim_elapsed = 0
                     current_piece = pop_next_piece(next_pieces)
@@ -390,9 +410,6 @@ def main(win):
         if not clearing_rows:
             if not paused and not change_piece:
                 fall_time += dt
-                level_time += dt
-
-                level_time, fall_speed = update_fall_speed(level_time, fall_speed)
 
                 if fall_time / 1000 > fall_speed:
                     fall_time = 0
@@ -408,6 +425,7 @@ def main(win):
                     try_move_piece(current_piece, grid, dx=1)
                 for _ in range(down_repeat.update(dt)):
                     if try_move_piece(current_piece, grid, dy=1):
+                        score += config.SOFT_DROP_POINTS_PER_CELL
                         fall_time = 0
                     elif current_piece.y >= 0:
                         change_piece = True
@@ -436,7 +454,7 @@ def main(win):
                     down_repeat.release()
                     apply_line_clear_animation(grid, clearing_rows, clear_anim_elapsed)
                 else:
-                    score += remove_and_shift_rows(locked_positions, full_rows) * 10
+                    _finish_row_clear(full_rows)
                     current_piece = pop_next_piece(next_pieces)
                     can_hold = True
 
@@ -449,6 +467,8 @@ def main(win):
             ghost_positions=ghost_positions,
             ghost_color=ghost_color,
             ghost_enabled=GHOST_PIECE_ENABLED,
+            level=level,
+            lines=lines_cleared,
         )
         draw_hold_piece(held_piece, win, can_hold=can_hold)
         draw_next_shapes(next_pieces, win)

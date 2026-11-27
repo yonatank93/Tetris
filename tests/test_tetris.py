@@ -1059,10 +1059,10 @@ class TestStage11LineClearAnimation(unittest.TestCase):
             self.assertFalse(result)
             # 4 initial pieces + 1 spawned ONLY after animation completed on frame 5
             self.assertEqual(mock_get_shape.call_count, 5)
-            # Score was 0 during animation frames 1..4, and became 10 on frame 5
+            # Score stayed at hard-drop bonus during animation frames 1..4, then added +100 on frame 5
             scores_rendered = [call.args[2] for call in mock_draw.call_args_list]
-            self.assertEqual(scores_rendered[:4], [0, 0, 0, 0])
-            self.assertEqual(scores_rendered[4], 10)
+            self.assertEqual(len(set(scores_rendered[:4])), 1)
+            self.assertEqual(scores_rendered[4] - scores_rendered[0], 100)
         finally:
             tetris_main.clear_font_cache()
             pygame.quit()
@@ -1099,8 +1099,8 @@ class TestStage11LineClearAnimation(unittest.TestCase):
 
             self.assertFalse(result)
             self.assertEqual(mock_get_shape.call_count, 5)
-            # Score increased immediately on frame 1!
-            self.assertEqual(mock_draw.call_args_list[0].args[2], 10)
+            # Score increased immediately on frame 1 (hard drop + 100 single clear)!
+            self.assertGreaterEqual(mock_draw.call_args_list[0].args[2], 100)
         finally:
             tetris_main.clear_font_cache()
             pygame.quit()
@@ -1320,6 +1320,52 @@ class TestStage14BagAndHold(unittest.TestCase):
             for piece_rects in n_rects:
                 for rect in piece_rects:
                     self.assertLess(rect.bottom, tetris_main.screen_height)
+        finally:
+            tetris_main.clear_font_cache()
+            pygame.quit()
+
+
+class TestStage15ClassicScoringAndLevels(unittest.TestCase):
+    def tearDown(self):
+        tetris_main.clear_font_cache()
+
+    def test_classic_multi_line_scoring(self):
+        self.assertEqual(tetris_main.calculate_line_score(0, 1), 0)
+        self.assertEqual(tetris_main.calculate_line_score(1, 1), 100)
+        self.assertEqual(tetris_main.calculate_line_score(2, 1), 300)
+        self.assertEqual(tetris_main.calculate_line_score(3, 1), 500)
+        self.assertEqual(tetris_main.calculate_line_score(4, 1), 800)
+        self.assertEqual(tetris_main.calculate_line_score(4, 3), 2400)
+
+    def test_level_progression_and_fall_speed_curve(self):
+        self.assertEqual(tetris_main.calculate_level(0), 1)
+        self.assertEqual(tetris_main.calculate_level(9), 1)
+        self.assertEqual(tetris_main.calculate_level(10), 2)
+        self.assertEqual(tetris_main.calculate_level(25), 3)
+
+        s1 = tetris_main.fall_speed_for_level(1)
+        s2 = tetris_main.fall_speed_for_level(2)
+        s5 = tetris_main.fall_speed_for_level(5)
+        s30 = tetris_main.fall_speed_for_level(30)
+        self.assertGreater(s1, s2)
+        self.assertGreater(s2, s5)
+        self.assertEqual(s30, tetris_main.config.MIN_LEVEL_FALL_SPEED)
+
+    def test_level_and_lines_layout_in_left_sidebar(self):
+        pygame.init()
+        try:
+            surface = pygame.Surface(
+                (tetris_main.screen_width, tetris_main.screen_height)
+            )
+            grid = tetris_main.create_grid()
+            rects = tetris_main.draw_window(
+                surface, grid, score=2400, last_score=5000, level=3, lines=22
+            )
+            self.assertGreater(rects["level_label"].top, rects["score_value"].bottom)
+            self.assertLess(rects["level_label"].right, rects["lines_label"].left)
+            self.assertLess(rects["level_value"].bottom, rects["controls_heading"].top)
+            self.assertLess(rects["lines_value"].bottom, rects["controls_heading"].top)
+            self.assertLess(rects["lines_label"].right, tetris_main.top_left_x)
         finally:
             tetris_main.clear_font_cache()
             pygame.quit()
