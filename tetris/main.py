@@ -90,8 +90,73 @@ def get_shape():
     return Piece(5, 0, random.choice(shapes))
 
 
+FPS = 60
+HORIZONTAL_REPEAT_DELAY_MS = 170
+HORIZONTAL_REPEAT_INTERVAL_MS = 50
+SOFT_DROP_INTERVAL_MS = 50
+
+_FONT_CACHE = {}
+
+
+def get_font(size, bold=False):
+    if not pygame.font.get_init():
+        pygame.font.init()
+        _FONT_CACHE.clear()
+    key = (size, bold)
+    font = _FONT_CACHE.get(key)
+    if font is None:
+        font = pygame.font.SysFont("comicsans", size, bold=bold)
+        _FONT_CACHE[key] = font
+    return font
+
+
+def clear_font_cache():
+    _FONT_CACHE.clear()
+
+
+class KeyRepeat:
+    def __init__(self, delay_ms, interval_ms):
+        self.delay_ms = delay_ms
+        self.interval_ms = interval_ms
+        self.active = False
+        self.elapsed_ms = 0
+        self.repeating = False
+        self.just_pressed = False
+
+    def press(self):
+        self.active = True
+        self.elapsed_ms = 0
+        self.repeating = False
+        self.just_pressed = True
+
+    def release(self):
+        self.active = False
+        self.elapsed_ms = 0
+        self.repeating = False
+        self.just_pressed = False
+
+    def update(self, dt_ms):
+        if not self.active:
+            return 0
+        if self.just_pressed:
+            self.just_pressed = False
+            return 0
+        self.elapsed_ms += dt_ms
+        triggers = 0
+        if not self.repeating:
+            if self.elapsed_ms >= self.delay_ms:
+                self.elapsed_ms -= self.delay_ms
+                self.repeating = True
+                triggers += 1
+        if self.repeating and self.interval_ms > 0:
+            while self.elapsed_ms >= self.interval_ms:
+                self.elapsed_ms -= self.interval_ms
+                triggers += 1
+        return triggers
+
+
 def draw_text_middle(surface, text, size, color):
-    font = pygame.font.SysFont("comicsans", size, bold=True)
+    font = get_font(size, bold=True)
     label = font.render(text, 1, color)
 
     surface.blit(
@@ -114,7 +179,8 @@ def draw_grid(surface, grid):
             (sx, sy + i * block_size),
             (sx + play_width, sy + i * block_size),
         )
-        for j in range(len(grid[i])):
+    if grid:
+        for j in range(len(grid[0])):
             pygame.draw.line(
                 surface,
                 (128, 128, 128),
@@ -143,7 +209,7 @@ def clear_rows(grid, locked):
 
 
 def draw_next_shape(shape, surface):
-    font = pygame.font.SysFont("comicsans", 30)
+    font = get_font(30)
     label = font.render("Next Shape", 1, (255, 255, 255))
 
     sx = top_left_x + play_width + 50
@@ -183,14 +249,13 @@ def max_score(score_file=SCORE_FILE):
 def draw_window(surface, grid, score=0, last_score=0):
     surface.fill((0, 0, 0))
 
-    pygame.font.init()
-    font = pygame.font.SysFont("comicsans", 60)
+    font = get_font(60)
     label = font.render("Tetris", 1, (255, 255, 255))
 
     surface.blit(label, (top_left_x + play_width / 2 - (label.get_width() / 2), 30))
 
     # current score
-    font = pygame.font.SysFont("comicsans", 30)
+    font = get_font(30)
     label = font.render("Score: " + str(score), 1, (255, 255, 255))
 
     sx = top_left_x + play_width + 50
@@ -240,6 +305,16 @@ def update_fall_speed(level_time, fall_speed):
     return level_time, fall_speed
 
 
+def try_move_piece(piece, grid, dx=0, dy=0):
+    piece.x += dx
+    piece.y += dy
+    if not valid_space(piece, grid):
+        piece.x -= dx
+        piece.y -= dy
+        return False
+    return True
+
+
 def main(win):  # *
     last_score = max_score()
     locked_positions = {}
@@ -256,71 +331,70 @@ def main(win):  # *
     level_time = 0
     score = 0
 
-    move_left = False
-    move_right = False
-    move_down = False
+    left_repeat = KeyRepeat(HORIZONTAL_REPEAT_DELAY_MS, HORIZONTAL_REPEAT_INTERVAL_MS)
+    right_repeat = KeyRepeat(HORIZONTAL_REPEAT_DELAY_MS, HORIZONTAL_REPEAT_INTERVAL_MS)
+    down_repeat = KeyRepeat(SOFT_DROP_INTERVAL_MS, SOFT_DROP_INTERVAL_MS)
 
     while run:
         grid = create_grid(locked_positions)
-        fall_time += clock.get_rawtime()
-        level_time += clock.get_rawtime()
-        clock.tick()
+        dt = clock.tick(FPS)
+        fall_time += dt
+        level_time += dt
 
         level_time, fall_speed = update_fall_speed(level_time, fall_speed)
 
         if fall_time / 1000 > fall_speed:
             fall_time = 0
-            current_piece.y += 1
-            if not (valid_space(current_piece, grid)) and current_piece.y > 0:
-                current_piece.y -= 1
+            if not try_move_piece(current_piece, grid, dy=1) and current_piece.y >= 0:
                 change_piece = True
 
         for event in pygame.event.get():
-            print(event.type == pygame.KEYDOWN)
-            print(event.type == pygame.KEYUP)
             if event.type == pygame.QUIT:
                 run = False
                 quit_game = True
                 break
 
             if event.type == pygame.KEYDOWN:
-                if event.key in [pygame.K_LEFT, pygame.K_a]:
-                    move_left = True
-                    move_right = False
-                if event.key in [pygame.K_RIGHT, pygame.K_d]:
-                    move_right = True
-                    move_left = False
-                if event.key in [pygame.K_DOWN, pygame.K_s]:
-                    move_down = True
-                if event.key in [pygame.K_UP, pygame.K_w]:
+                if event.key in (pygame.K_LEFT, pygame.K_a):
+                    try_move_piece(current_piece, grid, dx=-1)
+                    left_repeat.press()
+                    right_repeat.release()
+                elif event.key in (pygame.K_RIGHT, pygame.K_d):
+                    try_move_piece(current_piece, grid, dx=1)
+                    right_repeat.press()
+                    left_repeat.release()
+                elif event.key in (pygame.K_DOWN, pygame.K_s):
+                    if try_move_piece(current_piece, grid, dy=1):
+                        fall_time = 0
+                    elif current_piece.y >= 0:
+                        change_piece = True
+                    down_repeat.press()
+                elif event.key in (pygame.K_UP, pygame.K_w):
                     current_piece.rotation += 1
-                    if not (valid_space(current_piece, grid)):
+                    if not valid_space(current_piece, grid):
                         current_piece.rotation -= 1
 
             elif event.type == pygame.KEYUP:
-                if event.key in [pygame.K_LEFT, pygame.K_a]:
-                    move_left = False
-                if event.key in [pygame.K_RIGHT, pygame.K_d]:
-                    move_right = False
-                if event.key in [pygame.K_DOWN, pygame.K_s]:
-                    move_down = False
-
-            if move_left:
-                current_piece.x -= 1
-                if not (valid_space(current_piece, grid)):
-                    current_piece.x += 1
-            if move_right:
-                current_piece.x += 1
-                if not (valid_space(current_piece, grid)):
-                    current_piece.x -= 1
-            if move_down:
-                current_piece.y += 1
-                if not (valid_space(current_piece, grid)):
-                    current_piece.y -= 1
-                    change_piece = True
+                if event.key in (pygame.K_LEFT, pygame.K_a):
+                    left_repeat.release()
+                elif event.key in (pygame.K_RIGHT, pygame.K_d):
+                    right_repeat.release()
+                elif event.key in (pygame.K_DOWN, pygame.K_s):
+                    down_repeat.release()
 
         if not run:
             break
+
+        for _ in range(left_repeat.update(dt)):
+            try_move_piece(current_piece, grid, dx=-1)
+        for _ in range(right_repeat.update(dt)):
+            try_move_piece(current_piece, grid, dx=1)
+        for _ in range(down_repeat.update(dt)):
+            if try_move_piece(current_piece, grid, dy=1):
+                fall_time = 0
+            elif current_piece.y >= 0:
+                change_piece = True
+                break
 
         shape_pos = convert_shape_format(current_piece)
 
@@ -336,6 +410,7 @@ def main(win):  # *
             current_piece = next_piece
             next_piece = get_shape()
             change_piece = False
+            fall_time = 0
             score += clear_rows(grid, locked_positions) * 10
 
         draw_window(win, grid, score, last_score)
@@ -354,7 +429,9 @@ def main(win):  # *
 
 def main_menu(win):  # *
     run = True
+    clock = pygame.time.Clock()
     while run:
+        clock.tick(FPS)
         win.fill((0, 0, 0))
         draw_text_middle(win, "Press Any Key To Play", 60, (255, 255, 255))
         pygame.display.update()
@@ -367,6 +444,7 @@ def main_menu(win):  # *
                     run = False
                     break
 
+    clear_font_cache()
     pygame.quit()
 
 

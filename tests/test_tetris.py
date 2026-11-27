@@ -77,6 +77,7 @@ class TestStage1StartupAndIO(unittest.TestCase):
                 should_continue = tetris_main.main(win)
             self.assertFalse(should_continue)
         finally:
+            tetris_main.clear_font_cache()
             pygame.quit()
 
     def test_main_menu_exits_cleanly_when_main_returns_false(self):
@@ -100,6 +101,7 @@ class TestStage1StartupAndIO(unittest.TestCase):
             tetris_main.draw_window(surface, grid, score=10, last_score=50)
             tetris_main.draw_window(surface, grid)
         finally:
+            tetris_main.clear_font_cache()
             pygame.quit()
 
 
@@ -210,6 +212,116 @@ class TestStage2GameplayLogic(unittest.TestCase):
         level_time, speed = tetris_main.update_fall_speed(5001, 0.122)
         self.assertEqual(level_time, 0)
         self.assertEqual(speed, tetris_main.MIN_FALL_SPEED)
+
+
+class TestStage3ControlsAndRendering(unittest.TestCase):
+    def tearDown(self):
+        tetris_main.clear_font_cache()
+
+    def test_key_repeat_initial_delay_and_interval(self):
+        repeater = tetris_main.KeyRepeat(delay_ms=170, interval_ms=50)
+        # Not active -> never triggers
+        self.assertEqual(repeater.update(200), 0)
+
+        repeater.press()
+        # Same-frame update immediately after press should not double-trigger
+        self.assertEqual(repeater.update(200), 0)
+        # Before initial delay expires
+        self.assertEqual(repeater.update(100), 0)
+        self.assertEqual(repeater.update(69), 0)
+        # Crosses initial delay (170ms) -> 1 trigger
+        self.assertEqual(repeater.update(1), 1)
+        # Subsequent intervals of 50ms
+        self.assertEqual(repeater.update(49), 0)
+        self.assertEqual(repeater.update(51), 2)
+
+        # Release stops repeating
+        repeater.release()
+        self.assertEqual(repeater.update(200), 0)
+
+    def test_try_move_piece_rolls_back_on_collision(self):
+        grid = tetris_main.create_grid()
+        piece = tetris_main.Piece(5, 5, tetris_shapes.O)
+        self.assertTrue(tetris_main.try_move_piece(piece, grid, dx=-1))
+        self.assertEqual(piece.x, 4)
+
+        # Move to left wall, then verify further left move rolls back
+        piece.x = 1
+        self.assertFalse(tetris_main.try_move_piece(piece, grid, dx=-1))
+        self.assertEqual(piece.x, 1)
+
+    def test_draw_grid_draws_each_line_once(self):
+        pygame.init()
+        try:
+            surface = pygame.Surface(
+                (tetris_main.screen_width, tetris_main.screen_height)
+            )
+            grid = tetris_main.create_grid()
+            with mock.patch.object(pygame.draw, "line", wraps=pygame.draw.line) as mock_line:
+                tetris_main.draw_grid(surface, grid)
+            # 20 horizontal lines + 10 vertical lines = 30 calls (not 220)
+            self.assertEqual(mock_line.call_count, 30)
+        finally:
+            tetris_main.clear_font_cache()
+            pygame.quit()
+
+    def test_get_font_caches_instances(self):
+        pygame.init()
+        try:
+            tetris_main.clear_font_cache()
+            with mock.patch.object(
+                pygame.font, "SysFont", wraps=pygame.font.SysFont
+            ) as mock_sysfont:
+                f1 = tetris_main.get_font(30)
+                f2 = tetris_main.get_font(30)
+                f3 = tetris_main.get_font(60)
+            self.assertIs(f1, f2)
+            self.assertIsNot(f1, f3)
+            self.assertEqual(mock_sysfont.call_count, 2)
+        finally:
+            tetris_main.clear_font_cache()
+            pygame.quit()
+
+    def test_main_loop_handles_held_key_repeat_and_caps_fps(self):
+        pygame.init()
+        try:
+            win = pygame.display.set_mode(
+                (tetris_main.screen_width, tetris_main.screen_height)
+            )
+            piece = tetris_main.Piece(5, 5, tetris_shapes.O)
+            next_piece = tetris_main.Piece(5, 0, tetris_shapes.I)
+
+            # Frame 1: KEYDOWN Left -> immediate move (-1 -> x=4)
+            # Frame 2..4: no events, dt=100ms each -> after 170ms triggers repeat (-1 -> x=3),
+            #   total 300ms after press => 170ms (1st) + 50ms (2nd) + 50ms (3rd) = 3 repeats -> x=1
+            # Frame 5: KEYUP Left + QUIT
+            event_frames = [
+                [pygame.event.Event(pygame.KEYDOWN, key=pygame.K_LEFT)],
+                [],
+                [],
+                [],
+                [
+                    pygame.event.Event(pygame.KEYUP, key=pygame.K_LEFT),
+                    pygame.event.Event(pygame.QUIT),
+                ],
+            ]
+
+            mock_clock = mock.MagicMock()
+            mock_clock.tick.return_value = 100
+
+            with mock.patch.object(pygame.time, "Clock", return_value=mock_clock), \
+                 mock.patch.object(pygame.event, "get", side_effect=event_frames), \
+                 mock.patch.object(tetris_main, "get_shape", side_effect=[piece, next_piece]):
+                result = tetris_main.main(win)
+
+            self.assertFalse(result)
+            # Verify FPS cap was passed to clock.tick
+            mock_clock.tick.assert_called_with(tetris_main.FPS)
+            # Piece moved smoothly left from 5 to 1 via initial press + held repeats
+            self.assertEqual(piece.x, 1)
+        finally:
+            tetris_main.clear_font_cache()
+            pygame.quit()
 
 
 if __name__ == "__main__":
