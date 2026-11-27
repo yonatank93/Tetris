@@ -4,10 +4,14 @@ import random
 
 import pygame
 
-from shapes import shapes, shape_colors
+try:
+    from .shapes import shapes, shape_colors
+except ImportError:
+    from shapes import shapes, shape_colors
 
 # Screen size
 FILE_DIR = Path(__file__).parent
+SCORE_FILE = FILE_DIR / "scores.txt"
 with open(FILE_DIR / "screen.json", "r") as f:
     screen = json.load(f)
 screen_width = screen["screen_width"]
@@ -31,7 +35,9 @@ class Piece(object):  # *
         self.rotation = 0
 
 
-def create_grid(locked_pos={}):  # *
+def create_grid(locked_pos=None):  # *
+    if locked_pos is None:
+        locked_pos = {}
     grid = [[(0, 0, 0) for _ in range(10)] for _ in range(20)]
 
     for i in range(len(grid)):
@@ -164,22 +170,20 @@ def draw_next_shape(shape, surface):
     surface.blit(label, (sx + 10, sy - 30))
 
 
-def update_score(nscore):
-    score = max_score()
+def update_score(nscore, score_file=SCORE_FILE):
+    score = max_score(score_file)
 
-    with open("scores.txt", "w") as f:
-        if int(score) > nscore:
-            f.write(str(score))
-        else:
-            f.write(str(nscore))
+    with open(score_file, "w") as f:
+        f.write(f"{max(score, nscore)}\n")
 
 
-def max_score():
-    with open("scores.txt", "r") as f:
-        lines = f.readlines()
-        score = lines[0].strip()
-
-    return score
+def max_score(score_file=SCORE_FILE):
+    try:
+        with open(score_file, "r") as f:
+            content = f.readline().strip()
+        return int(content) if content else 0
+    except (FileNotFoundError, ValueError):
+        return 0
 
 
 def draw_window(surface, grid, score=0, last_score=0):
@@ -200,7 +204,7 @@ def draw_window(surface, grid, score=0, last_score=0):
 
     surface.blit(label, (sx + 20, sy + 160))
     # last score
-    label = font.render("High Score: " + last_score, 1, (255, 255, 255))
+    label = font.render("High Score: " + str(last_score), 1, (255, 255, 255))
 
     sx = top_left_x - 200
     sy = top_left_y + 200
@@ -236,13 +240,18 @@ def main(win):  # *
 
     change_piece = False
     run = True
+    quit_game = False
     current_piece = get_shape()
     next_piece = get_shape()
     clock = pygame.time.Clock()
     fall_time = 0
-    fall_speed = 0.27
+    fall_speed = 1.0
     level_time = 0
     score = 0
+
+    move_left = False
+    move_right = False
+    move_down = False
 
     while run:
         grid = create_grid(locked_positions)
@@ -263,27 +272,51 @@ def main(win):  # *
                 change_piece = True
 
         for event in pygame.event.get():
+            print(event.type == pygame.KEYDOWN)
+            print(event.type == pygame.KEYUP)
             if event.type == pygame.QUIT:
                 run = False
-                pygame.display.quit()
+                quit_game = True
+                break
 
             if event.type == pygame.KEYDOWN:
-                if event.key == pygame.K_LEFT:
-                    current_piece.x -= 1
-                    if not (valid_space(current_piece, grid)):
-                        current_piece.x += 1
-                if event.key == pygame.K_RIGHT:
-                    current_piece.x += 1
-                    if not (valid_space(current_piece, grid)):
-                        current_piece.x -= 1
-                if event.key == pygame.K_DOWN:
-                    current_piece.y += 1
-                    if not (valid_space(current_piece, grid)):
-                        current_piece.y -= 1
-                if event.key == pygame.K_UP:
+                if event.key in [pygame.K_LEFT, pygame.K_a]:
+                    move_left = True
+                    move_right = False
+                if event.key in [pygame.K_RIGHT, pygame.K_d]:
+                    move_right = True
+                    move_left = False
+                if event.key in [pygame.K_DOWN, pygame.K_s]:
+                    move_down = True
+                if event.key in [pygame.K_UP, pygame.K_w]:
                     current_piece.rotation += 1
                     if not (valid_space(current_piece, grid)):
                         current_piece.rotation -= 1
+
+            elif event.type == pygame.KEYUP:
+                if event.key in [pygame.K_LEFT, pygame.K_a]:
+                    move_left = False
+                if event.key in [pygame.K_RIGHT, pygame.K_d]:
+                    move_right = False
+                if event.key in [pygame.K_DOWN, pygame.K_s]:
+                    move_down = False
+
+            if move_left:
+                current_piece.x -= 1
+                if not (valid_space(current_piece, grid)):
+                    current_piece.x += 1
+            if move_right:
+                current_piece.x += 1
+                if not (valid_space(current_piece, grid)):
+                    current_piece.x -= 1
+            if move_down:
+                current_piece.y += 1
+                if not (valid_space(current_piece, grid)):
+                    current_piece.y -= 1
+                    change_piece = True
+
+        if not run:
+            break
 
         shape_pos = convert_shape_format(current_piece)
 
@@ -312,6 +345,8 @@ def main(win):  # *
             run = False
             update_score(score)
 
+    return not quit_game
+
 
 def main_menu(win):  # *
     run = True
@@ -322,12 +357,21 @@ def main_menu(win):  # *
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 run = False
+                break
             if event.type == pygame.KEYDOWN:
-                main(win)
+                if not main(win):
+                    run = False
+                    break
 
-    pygame.display.quit()
+    pygame.quit()
 
 
-win = pygame.display.set_mode((screen_width, screen_height))
-pygame.display.set_caption("Tetris")
-main_menu(win)
+def run_game():
+    pygame.init()
+    win = pygame.display.set_mode((screen_width, screen_height))
+    pygame.display.set_caption("Tetris")
+    main_menu(win)
+
+
+if __name__ == "__main__":
+    run_game()
