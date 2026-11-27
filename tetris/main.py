@@ -452,7 +452,53 @@ def try_move_piece(piece, grid, dx=0, dy=0):
     return True
 
 
+def try_rotate_piece(piece, grid, direction=1):
+    piece.rotation += direction
+    if not valid_space(piece, grid):
+        piece.rotation -= direction
+        return False
+    return True
+
+
+def hard_drop(piece, grid):
+    dropped = 0
+    while try_move_piece(piece, grid, dy=1):
+        dropped += 1
+    return dropped
+
+
+def is_quit_shortcut(event, allow_plain_q=False):
+    if event.type != pygame.KEYDOWN or event.key != pygame.K_q:
+        return False
+    mod = getattr(event, "mod", 0)
+    if mod & pygame.KMOD_CTRL:
+        return True
+    return allow_plain_q
+
+
+def toggle_color_mode(current_piece, next_pieces, locked_positions=None):
+    global USE_UNIFORM_PIECE_COLOR
+    USE_UNIFORM_PIECE_COLOR = not USE_UNIFORM_PIECE_COLOR
+    current_piece.color = get_piece_color(current_piece.shape)
+    for piece in next_pieces:
+        piece.color = get_piece_color(piece.shape)
+    if USE_UNIFORM_PIECE_COLOR and locked_positions is not None:
+        for pos in locked_positions:
+            locked_positions[pos] = UNIFORM_PIECE_COLOR
+    return USE_UNIFORM_PIECE_COLOR
+
+
 PAUSE_KEYS = (pygame.K_p, pygame.K_ESCAPE)
+MODIFIER_KEYS = (
+    pygame.K_LCTRL,
+    pygame.K_RCTRL,
+    pygame.K_LSHIFT,
+    pygame.K_RSHIFT,
+    pygame.K_LALT,
+    pygame.K_RALT,
+    pygame.K_LMETA,
+    pygame.K_RMETA,
+)
 
 
 def draw_pause_overlay(surface):
@@ -504,16 +550,48 @@ def main(win):  # *
 
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
+                if score > last_score:
+                    update_score(score)
                 run = False
                 quit_game = True
                 break
 
             if event.type == pygame.KEYDOWN:
+                if is_quit_shortcut(event, allow_plain_q=paused):
+                    if score > last_score:
+                        update_score(score)
+                    run = False
+                    quit_game = True
+                    break
+
                 if event.key in PAUSE_KEYS:
                     paused = not paused
                     left_repeat.release()
                     right_repeat.release()
                     down_repeat.release()
+                    continue
+
+                if event.key == pygame.K_r:
+                    if score > last_score:
+                        update_score(score)
+                        last_score = max_score()
+                    locked_positions = {}
+                    grid = create_grid(locked_positions)
+                    current_piece = get_shape()
+                    next_pieces = create_next_pieces()
+                    change_piece = False
+                    paused = False
+                    fall_time = 0
+                    fall_speed = 1.0
+                    level_time = 0
+                    score = 0
+                    left_repeat.release()
+                    right_repeat.release()
+                    down_repeat.release()
+                    continue
+
+                if event.key == pygame.K_c:
+                    toggle_color_mode(current_piece, next_pieces, locked_positions)
                     continue
 
                 if paused:
@@ -534,9 +612,14 @@ def main(win):  # *
                         change_piece = True
                     down_repeat.press()
                 elif event.key in (pygame.K_UP, pygame.K_w):
-                    current_piece.rotation += 1
-                    if not valid_space(current_piece, grid):
-                        current_piece.rotation -= 1
+                    try_rotate_piece(current_piece, grid, direction=1)
+                elif event.key == pygame.K_z:
+                    try_rotate_piece(current_piece, grid, direction=-1)
+                elif event.key == pygame.K_SPACE:
+                    hard_drop(current_piece, grid)
+                    fall_time = 0
+                    change_piece = True
+                    down_repeat.release()
 
             elif event.type == pygame.KEYUP:
                 if event.key in (pygame.K_LEFT, pygame.K_a):
@@ -549,7 +632,7 @@ def main(win):  # *
         if not run:
             break
 
-        if not paused:
+        if not paused and not change_piece:
             fall_time += dt
             level_time += dt
 
@@ -616,6 +699,11 @@ def main_menu(win):  # *
                 run = False
                 break
             if event.type == pygame.KEYDOWN:
+                if is_quit_shortcut(event, allow_plain_q=True):
+                    run = False
+                    break
+                if event.key in MODIFIER_KEYS:
+                    continue
                 if not main(win):
                     run = False
                     break

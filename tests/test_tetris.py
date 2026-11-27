@@ -728,5 +728,177 @@ class TestStage8PackagingAndCLI(unittest.TestCase):
                 pygame.quit()
 
 
+class TestStage9Shortcuts(unittest.TestCase):
+    def setUp(self):
+        self._orig_uniform = tetris_main.USE_UNIFORM_PIECE_COLOR
+
+    def tearDown(self):
+        tetris_main.USE_UNIFORM_PIECE_COLOR = self._orig_uniform
+        tetris_main.clear_font_cache()
+
+    def test_is_quit_shortcut_ctrl_q_vs_plain_q(self):
+        plain_q = pygame.event.Event(pygame.KEYDOWN, key=pygame.K_q, mod=0)
+        ctrl_q = pygame.event.Event(
+            pygame.KEYDOWN, key=pygame.K_q, mod=pygame.KMOD_LCTRL
+        )
+        other_key = pygame.event.Event(
+            pygame.KEYDOWN, key=pygame.K_a, mod=pygame.KMOD_LCTRL
+        )
+
+        self.assertFalse(tetris_main.is_quit_shortcut(plain_q, allow_plain_q=False))
+        self.assertTrue(tetris_main.is_quit_shortcut(plain_q, allow_plain_q=True))
+        self.assertTrue(tetris_main.is_quit_shortcut(ctrl_q, allow_plain_q=False))
+        self.assertTrue(tetris_main.is_quit_shortcut(ctrl_q, allow_plain_q=True))
+        self.assertFalse(tetris_main.is_quit_shortcut(other_key, allow_plain_q=True))
+
+    def test_plain_q_ignored_in_game_but_quits_when_paused_and_ctrl_q_quits_anytime(self):
+        pygame.init()
+        try:
+            win = pygame.display.set_mode(
+                (tetris_main.screen_width, tetris_main.screen_height)
+            )
+            pieces = [
+                tetris_main.Piece(5, 5, tetris_shapes.O),
+                tetris_main.Piece(5, 0, tetris_shapes.I),
+                tetris_main.Piece(5, 0, tetris_shapes.S),
+                tetris_main.Piece(5, 0, tetris_shapes.Z),
+            ]
+
+            # Frame 1: plain Q during active gameplay -> ignored, loop continues
+            # Frame 2: Ctrl+Q during active gameplay -> quits cleanly
+            event_frames = [
+                [pygame.event.Event(pygame.KEYDOWN, key=pygame.K_q, mod=0)],
+                [
+                    pygame.event.Event(
+                        pygame.KEYDOWN, key=pygame.K_q, mod=pygame.KMOD_LCTRL
+                    )
+                ],
+            ]
+            mock_clock = mock.MagicMock()
+            mock_clock.tick.return_value = 16
+            with mock.patch.object(pygame.time, "Clock", return_value=mock_clock), \
+                 mock.patch.object(pygame.event, "get", side_effect=event_frames) as mock_get, \
+                 mock.patch.object(tetris_main, "get_shape", side_effect=pieces):
+                result = tetris_main.main(win)
+            self.assertFalse(result)
+            self.assertEqual(mock_get.call_count, 2)
+
+            # While paused, plain Q quits immediately
+            pieces2 = [tetris_main.Piece(5, 5, tetris_shapes.O) for _ in range(4)]
+            paused_frames = [
+                [pygame.event.Event(pygame.KEYDOWN, key=pygame.K_p, mod=0)],
+                [pygame.event.Event(pygame.KEYDOWN, key=pygame.K_q, mod=0)],
+            ]
+            with mock.patch.object(pygame.time, "Clock", return_value=mock_clock), \
+                 mock.patch.object(pygame.event, "get", side_effect=paused_frames) as mock_get2, \
+                 mock.patch.object(tetris_main, "get_shape", side_effect=pieces2):
+                result2 = tetris_main.main(win)
+            self.assertFalse(result2)
+            self.assertEqual(mock_get2.call_count, 2)
+        finally:
+            tetris_main.clear_font_cache()
+            pygame.quit()
+
+    def test_main_menu_quits_on_plain_q_and_ignores_modifier_before_ctrl_q(self):
+        pygame.init()
+        win = pygame.display.set_mode(
+            (tetris_main.screen_width, tetris_main.screen_height)
+        )
+        # Pressing LCTRL then Ctrl+Q should quit without calling main()
+        frames = [
+            [pygame.event.Event(pygame.KEYDOWN, key=pygame.K_LCTRL, mod=pygame.KMOD_LCTRL)],
+            [pygame.event.Event(pygame.KEYDOWN, key=pygame.K_q, mod=pygame.KMOD_LCTRL)],
+        ]
+        with mock.patch.object(pygame.event, "get", side_effect=frames), \
+             mock.patch.object(tetris_main, "main") as mock_main:
+            tetris_main.main_menu(win)
+        mock_main.assert_not_called()
+
+        # Plain Q on menu also quits without calling main()
+        pygame.init()
+        win = pygame.display.set_mode(
+            (tetris_main.screen_width, tetris_main.screen_height)
+        )
+        q_frame = [pygame.event.Event(pygame.KEYDOWN, key=pygame.K_q, mod=0)]
+        with mock.patch.object(pygame.event, "get", return_value=q_frame), \
+             mock.patch.object(tetris_main, "main") as mock_main2:
+            tetris_main.main_menu(win)
+        mock_main2.assert_not_called()
+
+    def test_hard_drop_and_ccw_rotation_helpers(self):
+        grid = tetris_main.create_grid({(5, 15): (70, 175, 225)})
+        piece = tetris_main.Piece(5, 5, tetris_shapes.O)
+        dropped = tetris_main.hard_drop(piece, grid)
+        self.assertGreater(dropped, 0)
+        # Next step down must collide
+        self.assertFalse(tetris_main.try_move_piece(piece, grid, dy=1))
+
+        # CCW rotation updates rotation by -1 and wraps cleanly in convert_shape_format
+        t_piece = tetris_main.Piece(5, 5, tetris_shapes.T)
+        self.assertTrue(tetris_main.try_rotate_piece(t_piece, grid, direction=-1))
+        self.assertEqual(t_piece.rotation, -1)
+        self.assertEqual(len(tetris_main.convert_shape_format(t_piece)), 4)
+
+    def test_restart_hard_drop_ccw_and_color_toggle_in_main_loop(self):
+        pygame.init()
+        try:
+            win = pygame.display.set_mode(
+                (tetris_main.screen_width, tetris_main.screen_height)
+            )
+            p_initial = tetris_main.Piece(5, 5, tetris_shapes.T)
+            p_next1 = tetris_main.Piece(5, 0, tetris_shapes.I)
+            p_next2 = tetris_main.Piece(5, 0, tetris_shapes.O)
+            p_next3 = tetris_main.Piece(5, 0, tetris_shapes.L)
+            p_after_drop = tetris_main.Piece(5, 0, tetris_shapes.S)
+            p_restarted = tetris_main.Piece(5, 5, tetris_shapes.J)
+            p_restart_q = [tetris_main.Piece(5, 0, tetris_shapes.Z) for _ in range(3)]
+
+            # Frame 1: Z (rotate CCW) + C (toggle to multicolor) + Space (hard drop & lock)
+            # Frame 2: R (restart fresh game)
+            # Frame 3: Ctrl+Q (quit)
+            event_frames = [
+                [
+                    pygame.event.Event(pygame.KEYDOWN, key=pygame.K_z, mod=0),
+                    pygame.event.Event(pygame.KEYDOWN, key=pygame.K_c, mod=0),
+                    pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE, mod=0),
+                ],
+                [pygame.event.Event(pygame.KEYDOWN, key=pygame.K_r, mod=0)],
+                [
+                    pygame.event.Event(
+                        pygame.KEYDOWN, key=pygame.K_q, mod=pygame.KMOD_LCTRL
+                    )
+                ],
+            ]
+            mock_clock = mock.MagicMock()
+            mock_clock.tick.return_value = 16
+
+            all_pieces = [
+                p_initial,
+                p_next1,
+                p_next2,
+                p_next3,
+                p_after_drop,
+                p_restarted,
+                *p_restart_q,
+            ]
+            with mock.patch.object(pygame.time, "Clock", return_value=mock_clock), \
+                 mock.patch.object(pygame.event, "get", side_effect=event_frames), \
+                 mock.patch.object(tetris_main, "get_shape", side_effect=all_pieces) as mock_get_shape:
+                result = tetris_main.main(win)
+
+            self.assertFalse(result)
+            # CCW rotation applied before hard drop
+            self.assertEqual(p_initial.rotation, -1)
+            # Hard drop moved p_initial down to the floor
+            self.assertGreater(p_initial.y, 15)
+            # C toggled uniform color mode off
+            self.assertFalse(tetris_main.USE_UNIFORM_PIECE_COLOR)
+            # Restart consumed fresh pieces (4 initial + 1 post-drop + 4 post-restart = 9)
+            self.assertEqual(mock_get_shape.call_count, 9)
+        finally:
+            tetris_main.clear_font_cache()
+            pygame.quit()
+
+
 if __name__ == "__main__":
     unittest.main()
