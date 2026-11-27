@@ -1,6 +1,6 @@
 * TODO Improve the current code
-  - [ ] Add Pause functionality
-  - [ ] Hold down Down repeats the action
+  - [x] Add Pause functionality
+  - [x] Hold down Down repeats the action
   - [ ] Add next pieces to 3 items
 
 * TODO Cosmetic update

@@ -374,6 +374,31 @@ def try_move_piece(piece, grid, dx=0, dy=0):
     return True
 
 
+PAUSE_KEYS = (pygame.K_p, pygame.K_ESCAPE)
+
+
+def draw_pause_overlay(surface):
+    overlay = pygame.Surface((play_width, play_height), pygame.SRCALPHA)
+    overlay.fill((0, 0, 0, 170))
+    surface.blit(overlay, (top_left_x, top_left_y))
+
+    center_x = top_left_x + play_width / 2
+    center_y = top_left_y + play_height / 2
+
+    title_font = get_font(44, bold=True)
+    hint_font = get_font(22)
+
+    title_label = title_font.render("PAUSED", 1, (255, 255, 255))
+    title_rect = title_label.get_rect(center=(int(center_x), int(center_y - 20)))
+    surface.blit(title_label, title_rect)
+
+    hint_label = hint_font.render("Press P or Esc", 1, (210, 210, 210))
+    hint_rect = hint_label.get_rect(center=(int(center_x), int(center_y + 28)))
+    surface.blit(hint_label, hint_rect)
+
+    return title_rect, hint_rect
+
+
 def main(win):  # *
     last_score = max_score()
     locked_positions = {}
@@ -382,6 +407,7 @@ def main(win):  # *
     change_piece = False
     run = True
     quit_game = False
+    paused = False
     current_piece = get_shape()
     next_piece = get_shape()
     clock = pygame.time.Clock()
@@ -397,15 +423,6 @@ def main(win):  # *
     while run:
         grid = create_grid(locked_positions)
         dt = clock.tick(FPS)
-        fall_time += dt
-        level_time += dt
-
-        level_time, fall_speed = update_fall_speed(level_time, fall_speed)
-
-        if fall_time / 1000 > fall_speed:
-            fall_time = 0
-            if not try_move_piece(current_piece, grid, dy=1) and current_piece.y >= 0:
-                change_piece = True
 
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
@@ -414,6 +431,16 @@ def main(win):  # *
                 break
 
             if event.type == pygame.KEYDOWN:
+                if event.key in PAUSE_KEYS:
+                    paused = not paused
+                    left_repeat.release()
+                    right_repeat.release()
+                    down_repeat.release()
+                    continue
+
+                if paused:
+                    continue
+
                 if event.key in (pygame.K_LEFT, pygame.K_a):
                     try_move_piece(current_piece, grid, dx=-1)
                     left_repeat.press()
@@ -444,16 +471,27 @@ def main(win):  # *
         if not run:
             break
 
-        for _ in range(left_repeat.update(dt)):
-            try_move_piece(current_piece, grid, dx=-1)
-        for _ in range(right_repeat.update(dt)):
-            try_move_piece(current_piece, grid, dx=1)
-        for _ in range(down_repeat.update(dt)):
-            if try_move_piece(current_piece, grid, dy=1):
+        if not paused:
+            fall_time += dt
+            level_time += dt
+
+            level_time, fall_speed = update_fall_speed(level_time, fall_speed)
+
+            if fall_time / 1000 > fall_speed:
                 fall_time = 0
-            elif current_piece.y >= 0:
-                change_piece = True
-                break
+                if not try_move_piece(current_piece, grid, dy=1) and current_piece.y >= 0:
+                    change_piece = True
+
+            for _ in range(left_repeat.update(dt)):
+                try_move_piece(current_piece, grid, dx=-1)
+            for _ in range(right_repeat.update(dt)):
+                try_move_piece(current_piece, grid, dx=1)
+            for _ in range(down_repeat.update(dt)):
+                if try_move_piece(current_piece, grid, dy=1):
+                    fall_time = 0
+                elif current_piece.y >= 0:
+                    change_piece = True
+                    break
 
         shape_pos = convert_shape_format(current_piece)
 
@@ -462,7 +500,7 @@ def main(win):  # *
             if y > -1:
                 grid[y][x] = current_piece.color
 
-        if change_piece:
+        if not paused and change_piece:
             for pos in shape_pos:
                 p = (pos[0], pos[1])
                 locked_positions[p] = current_piece.color
@@ -474,9 +512,11 @@ def main(win):  # *
 
         draw_window(win, grid, score, last_score)
         draw_next_shape(next_piece, win)
+        if paused:
+            draw_pause_overlay(win)
         pygame.display.update()
 
-        if check_lost(locked_positions):
+        if not paused and check_lost(locked_positions):
             draw_text_middle(win, "YOU LOST!", 80, (255, 255, 255))
             pygame.display.update()
             pygame.time.delay(1500)

@@ -420,5 +420,109 @@ class TestStage4Layout(unittest.TestCase):
             pygame.quit()
 
 
+class TestStage5Pause(unittest.TestCase):
+    def tearDown(self):
+        tetris_main.clear_font_cache()
+
+    def test_pause_freezes_gravity_and_inputs_and_resumes_cleanly(self):
+        pygame.init()
+        try:
+            win = pygame.display.set_mode(
+                (tetris_main.screen_width, tetris_main.screen_height)
+            )
+            piece = tetris_main.Piece(5, 5, tetris_shapes.T)
+            next_piece = tetris_main.Piece(5, 0, tetris_shapes.I)
+
+            # Frame 1: Pause with P (dt=2000ms would normally drop piece!)
+            # Frame 2: While paused, try moving left, rotating, and advancing 2000ms
+            # Frame 3: Resume with Esc and move right once
+            # Frame 4: Quit
+            event_frames = [
+                [pygame.event.Event(pygame.KEYDOWN, key=pygame.K_p)],
+                [
+                    pygame.event.Event(pygame.KEYDOWN, key=pygame.K_LEFT),
+                    pygame.event.Event(pygame.KEYDOWN, key=pygame.K_UP),
+                ],
+                [
+                    pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE),
+                    pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RIGHT),
+                ],
+                [pygame.event.Event(pygame.QUIT)],
+            ]
+
+            mock_clock = mock.MagicMock()
+            mock_clock.tick.return_value = 2000
+
+            with mock.patch.object(pygame.time, "Clock", return_value=mock_clock), \
+                 mock.patch.object(pygame.event, "get", side_effect=event_frames), \
+                 mock.patch.object(tetris_main, "get_shape", side_effect=[piece, next_piece]):
+                result = tetris_main.main(win)
+
+            self.assertFalse(result)
+            # Only the post-resume K_RIGHT (+1) and post-resume 1 gravity drop (+1) should apply
+            self.assertEqual(piece.x, 6)
+            self.assertEqual(piece.y, 6)
+            self.assertEqual(piece.rotation, 0)
+        finally:
+            tetris_main.clear_font_cache()
+            pygame.quit()
+
+    def test_pause_clears_held_repeat_and_allows_quit(self):
+        pygame.init()
+        try:
+            win = pygame.display.set_mode(
+                (tetris_main.screen_width, tetris_main.screen_height)
+            )
+            piece = tetris_main.Piece(5, 5, tetris_shapes.O)
+            next_piece = tetris_main.Piece(5, 0, tetris_shapes.I)
+
+            # Frame 1: Hold Left (moves once to x=4)
+            # Frame 2: Pause -> should release held Left repeat
+            # Frame 3: Resume (no keys) -> should NOT auto-repeat Left
+            # Frame 4: Pause again and QUIT while paused
+            event_frames = [
+                [pygame.event.Event(pygame.KEYDOWN, key=pygame.K_LEFT)],
+                [pygame.event.Event(pygame.KEYDOWN, key=pygame.K_p)],
+                [pygame.event.Event(pygame.KEYDOWN, key=pygame.K_p)],
+                [
+                    pygame.event.Event(pygame.KEYDOWN, key=pygame.K_p),
+                    pygame.event.Event(pygame.QUIT),
+                ],
+            ]
+
+            mock_clock = mock.MagicMock()
+            mock_clock.tick.return_value = 300
+
+            with mock.patch.object(pygame.time, "Clock", return_value=mock_clock), \
+                 mock.patch.object(pygame.event, "get", side_effect=event_frames), \
+                 mock.patch.object(tetris_main, "get_shape", side_effect=[piece, next_piece]):
+                result = tetris_main.main(win)
+
+            self.assertFalse(result)
+            self.assertEqual(piece.x, 4)
+        finally:
+            tetris_main.clear_font_cache()
+            pygame.quit()
+
+    def test_pause_overlay_stays_inside_playfield(self):
+        pygame.init()
+        try:
+            surface = pygame.Surface(
+                (tetris_main.screen_width, tetris_main.screen_height)
+            )
+            playfield_rect = pygame.Rect(
+                tetris_main.top_left_x,
+                tetris_main.top_left_y,
+                tetris_main.play_width,
+                tetris_main.play_height,
+            )
+            title_rect, hint_rect = tetris_main.draw_pause_overlay(surface)
+            self.assertTrue(playfield_rect.contains(title_rect))
+            self.assertTrue(playfield_rect.contains(hint_rect))
+        finally:
+            tetris_main.clear_font_cache()
+            pygame.quit()
+
+
 if __name__ == "__main__":
     unittest.main()
