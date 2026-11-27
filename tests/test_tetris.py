@@ -1117,45 +1117,137 @@ class TestStage12ModularAndSettings(unittest.TestCase):
     def test_settings_save_load_defaults_and_keybinds(self):
         from tetris.config import Settings
 
-        with tempfile.TemporaryDirectory() as tmpdir:
-            path = Path(tmpdir) / "settings.json"
-            # Missing file falls back to defaults
-            s = Settings.load(path)
-            self.assertTrue(s.use_uniform_piece_color)
-            self.assertTrue(s.line_clear_animation)
-            self.assertTrue(s.ghost_piece)
-            self.assertFalse(s.muted)
-            self.assertTrue(s.matches("move_left", pygame.K_LEFT))
-            self.assertTrue(s.matches("move_left", pygame.K_a))
-            self.assertEqual(s.format_keybind("move_left"), "Left / A")
+        pygame.init()
+        try:
+            with tempfile.TemporaryDirectory() as tmpdir:
+                path = Path(tmpdir) / "settings.json"
+                # Missing file falls back to defaults
+                s = Settings.load(path)
+                self.assertTrue(s.use_uniform_piece_color)
+                self.assertTrue(s.line_clear_animation)
+                self.assertTrue(s.ghost_piece)
+                self.assertFalse(s.muted)
+                self.assertTrue(s.matches("move_left", pygame.K_LEFT))
+                self.assertTrue(s.matches("move_left", pygame.K_a))
+                self.assertEqual(s.format_keybind("move_left"), "Left / A")
 
-            # Mutate, rebind primary & alt, clamp volumes, save & reload
-            s.use_uniform_piece_color = False
-            s.muted = True
-            s.set_music_volume(1.5)
-            s.set_sfx_volume(-0.2)
-            s.set_keybind("hard_drop", 1, pygame.K_x)
-            s.save(path)
+                # Mutate, rebind primary & alt, clamp volumes, save & reload
+                s.use_uniform_piece_color = False
+                s.muted = True
+                s.set_music_volume(1.5)
+                s.set_sfx_volume(-0.2)
+                s.set_keybind("hard_drop", 1, pygame.K_x)
+                s.save(path)
 
-            loaded = Settings.load(path)
-            self.assertFalse(loaded.use_uniform_piece_color)
-            self.assertTrue(loaded.muted)
-            self.assertEqual(loaded.music_volume, 1.0)
-            self.assertEqual(loaded.sfx_volume, 0.0)
-            self.assertTrue(loaded.matches("hard_drop", pygame.K_SPACE))
-            self.assertTrue(loaded.matches("hard_drop", pygame.K_x))
-            self.assertEqual(loaded.format_keybind("hard_drop"), "Space / X")
+                loaded = Settings.load(path)
+                self.assertFalse(loaded.use_uniform_piece_color)
+                self.assertTrue(loaded.muted)
+                self.assertEqual(loaded.music_volume, 1.0)
+                self.assertEqual(loaded.sfx_volume, 0.0)
+                self.assertTrue(loaded.matches("hard_drop", pygame.K_SPACE))
+                self.assertTrue(loaded.matches("hard_drop", pygame.K_x))
+                self.assertEqual(loaded.format_keybind("hard_drop"), "Space / X")
 
-            # Reset restores defaults
-            loaded.reset_defaults()
-            self.assertTrue(loaded.use_uniform_piece_color)
-            self.assertFalse(loaded.muted)
-            self.assertFalse(loaded.matches("hard_drop", pygame.K_x))
+                # Reset restores defaults
+                loaded.reset_defaults()
+                self.assertTrue(loaded.use_uniform_piece_color)
+                self.assertFalse(loaded.muted)
+                self.assertFalse(loaded.matches("hard_drop", pygame.K_x))
 
-            # Corrupt file falls back cleanly
-            path.write_text("{bad json", encoding="utf-8")
-            corrupt = Settings.load(path)
-            self.assertTrue(corrupt.use_uniform_piece_color)
+                # Corrupt file falls back cleanly
+                path.write_text("{bad json", encoding="utf-8")
+                corrupt = Settings.load(path)
+                self.assertTrue(corrupt.use_uniform_piece_color)
+        finally:
+            pygame.quit()
+
+
+class TestStage13GhostAndWallKicks(unittest.TestCase):
+    def setUp(self):
+        self._orig_ghost = tetris_main.GHOST_PIECE_ENABLED
+
+    def tearDown(self):
+        tetris_main.GHOST_PIECE_ENABLED = self._orig_ghost
+        tetris_main.config.GHOST_PIECE_ENABLED = self._orig_ghost
+        tetris_main.clear_font_cache()
+
+    def test_wall_kick_rotates_i_and_t_pieces_against_walls(self):
+        grid = tetris_main.create_grid()
+
+        # Vertical I piece flush against left wall (x=0 puts column at j=2 -> 0+2-2=0)
+        i_left = tetris_main.Piece(0, 8, tetris_shapes.I)
+        self.assertTrue(tetris_main.valid_space(i_left, grid))
+        # Without wall kicks it would go out of bounds; with wall kicks it shifts right
+        self.assertTrue(tetris_main.try_rotate_piece(i_left, grid, direction=1))
+        self.assertEqual(i_left.rotation, 1)
+        self.assertTrue(tetris_main.valid_space(i_left, grid))
+        self.assertGreater(i_left.x, 0)
+
+        # Vertical I piece flush against right wall (x=9 puts column at 9+2-2=9)
+        i_right = tetris_main.Piece(9, 8, tetris_shapes.I)
+        self.assertTrue(tetris_main.valid_space(i_right, grid))
+        self.assertTrue(tetris_main.try_rotate_piece(i_right, grid, direction=1))
+        self.assertEqual(i_right.rotation, 1)
+        self.assertTrue(tetris_main.valid_space(i_right, grid))
+        self.assertLess(i_right.x, 9)
+
+        # Boxed-in piece cannot rotate even with kicks and preserves original state
+        locked = {
+            (x, y): (70, 175, 225)
+            for y in range(3, 12)
+            for x in range(10)
+            if x != 5
+        }
+        tight_grid = tetris_main.create_grid(locked)
+        i_boxed = tetris_main.Piece(5, 8, tetris_shapes.I)
+        self.assertFalse(tetris_main.try_rotate_piece(i_boxed, tight_grid, direction=1))
+        self.assertEqual((i_boxed.x, i_boxed.y, i_boxed.rotation), (5, 8, 0))
+
+    def test_ghost_positions_land_on_floor_and_locked_blocks_without_mutating_piece(self):
+        grid_empty = tetris_main.create_grid()
+        piece = tetris_main.Piece(5, 4, tetris_shapes.O)
+        ghost_pos = tetris_main.get_ghost_positions(piece, grid_empty)
+        self.assertEqual(piece.y, 4)  # Original piece untouched
+        self.assertEqual(max(y for _, y in ghost_pos), 19)
+
+        # With a locked block at (4, 15), O piece lands directly above it (max y == 14)
+        grid_locked = tetris_main.create_grid({(4, 15): (70, 175, 225)})
+        ghost_pos2 = tetris_main.get_ghost_positions(piece, grid_locked)
+        self.assertEqual(max(y for _, y in ghost_pos2), 14)
+
+    def test_ghost_renders_and_toggles_via_shortcut_and_cli(self):
+        self.assertFalse(tetris_main.parse_args([]).no_ghost)
+        self.assertTrue(tetris_main.parse_args(["--no-ghost"]).no_ghost)
+
+        tetris_main.GHOST_PIECE_ENABLED = True
+        self.assertFalse(tetris_main.toggle_ghost_piece())
+        self.assertFalse(tetris_main.GHOST_PIECE_ENABLED)
+        self.assertTrue(tetris_main.toggle_ghost_piece())
+        self.assertTrue(tetris_main.GHOST_PIECE_ENABLED)
+
+        pygame.init()
+        try:
+            surface = pygame.Surface(
+                (tetris_main.screen_width, tetris_main.screen_height)
+            )
+            grid = tetris_main.create_grid()
+            piece = tetris_main.Piece(5, 4, tetris_shapes.O)
+            ghost_pos = tetris_main.get_ghost_positions(piece, grid)
+            tetris_main.draw_window(
+                surface,
+                grid,
+                ghost_positions=ghost_pos,
+                ghost_color=piece.color,
+                ghost_enabled=True,
+            )
+            gx, gy = ghost_pos[0]
+            px = tetris_main.top_left_x + gx * tetris_main.block_size + 15
+            py = tetris_main.top_left_y + gy * tetris_main.block_size + 15
+            # Ghost interior is tinted non-black
+            self.assertNotEqual(surface.get_at((px, py))[:3], (0, 0, 0))
+        finally:
+            tetris_main.clear_font_cache()
+            pygame.quit()
 
 
 if __name__ == "__main__":

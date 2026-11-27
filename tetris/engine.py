@@ -201,12 +201,29 @@ def try_move_piece(piece, grid, dx=0, dy=0):
     return True
 
 
-def try_rotate_piece(piece, grid, direction=1):
-    piece.rotation += direction
-    if not valid_space(piece, grid):
-        piece.rotation -= direction
-        return False
-    return True
+WALL_KICK_OFFSETS = (
+    (0, 0),
+    (-1, 0),
+    (1, 0),
+    (-2, 0),
+    (2, 0),
+    (0, -1),
+    (-1, -1),
+    (1, -1),
+)
+
+
+def try_rotate_piece(piece, grid, direction=1, wall_kicks=True):
+    orig_x, orig_y, orig_rot = piece.x, piece.y, piece.rotation
+    piece.rotation = orig_rot + direction
+    offsets = WALL_KICK_OFFSETS if wall_kicks else ((0, 0),)
+    for dx, dy in offsets:
+        piece.x = orig_x + dx
+        piece.y = orig_y + dy
+        if valid_space(piece, grid):
+            return True
+    piece.x, piece.y, piece.rotation = orig_x, orig_y, orig_rot
+    return False
 
 
 def hard_drop(piece, grid):
@@ -214,3 +231,10 @@ def hard_drop(piece, grid):
     while try_move_piece(piece, grid, dy=1):
         dropped += 1
     return dropped
+
+
+def get_ghost_positions(piece, grid):
+    ghost = Piece(piece.x, piece.y, piece.shape)
+    ghost.rotation = piece.rotation
+    hard_drop(ghost, grid)
+    return convert_shape_format(ghost)

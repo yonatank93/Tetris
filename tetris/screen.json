@@ -4,5 +4,6 @@
     "play_width": 300,
     "play_height": 600,
     "block_size": 30,
-    "line_clear_animation": true
+    "line_clear_animation": true,
+    "ghost_piece": true
 }

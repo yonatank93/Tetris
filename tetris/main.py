@@ -11,6 +11,7 @@ try:
         FALL_SPEED_STEP,
         FILE_DIR,
         FPS,
+        GHOST_PIECE_ENABLED,
         HORIZONTAL_REPEAT_DELAY_MS,
         HORIZONTAL_REPEAT_INTERVAL_MS,
         LEVEL_UP_INTERVAL_MS,
@@ -50,6 +51,7 @@ try:
         convert_shape_format,
         create_grid,
         find_full_rows,
+        get_ghost_positions,
         get_piece_color,
         get_shape,
         hard_drop,
@@ -86,6 +88,7 @@ except ImportError:
         FALL_SPEED_STEP,
         FILE_DIR,
         FPS,
+        GHOST_PIECE_ENABLED,
         HORIZONTAL_REPEAT_DELAY_MS,
         HORIZONTAL_REPEAT_INTERVAL_MS,
         LEVEL_UP_INTERVAL_MS,
@@ -125,6 +128,7 @@ except ImportError:
         convert_shape_format,
         create_grid,
         find_full_rows,
+        get_ghost_positions,
         get_piece_color,
         get_shape,
         hard_drop,
@@ -192,9 +196,17 @@ def toggle_line_clear_animation():
     return LINE_CLEAR_ANIMATION_ENABLED
 
 
+def toggle_ghost_piece():
+    global GHOST_PIECE_ENABLED
+    GHOST_PIECE_ENABLED = not GHOST_PIECE_ENABLED
+    config.GHOST_PIECE_ENABLED = GHOST_PIECE_ENABLED
+    return GHOST_PIECE_ENABLED
+
+
 def main(win):
     config.USE_UNIFORM_PIECE_COLOR = USE_UNIFORM_PIECE_COLOR
     config.LINE_CLEAR_ANIMATION_ENABLED = LINE_CLEAR_ANIMATION_ENABLED
+    config.GHOST_PIECE_ENABLED = GHOST_PIECE_ENABLED
 
     last_score = max_score()
     locked_positions = {}
@@ -281,6 +293,10 @@ def main(win):
                         grid = create_grid(locked_positions)
                     continue
 
+                if event.key == pygame.K_g:
+                    toggle_ghost_piece()
+                    continue
+
                 if paused or clearing_rows:
                     continue
 
@@ -333,6 +349,8 @@ def main(win):
             if clearing_rows:
                 apply_line_clear_animation(grid, clearing_rows, clear_anim_elapsed)
 
+        ghost_positions = None
+        ghost_color = None
         if not clearing_rows:
             if not paused and not change_piece:
                 fall_time += dt
@@ -358,6 +376,10 @@ def main(win):
                     elif current_piece.y >= 0:
                         change_piece = True
                         break
+
+            if GHOST_PIECE_ENABLED and not change_piece:
+                ghost_positions = get_ghost_positions(current_piece, grid)
+                ghost_color = current_piece.color
 
             shape_pos = convert_shape_format(current_piece)
 
@@ -387,6 +409,9 @@ def main(win):
             score,
             last_score,
             animation_enabled=LINE_CLEAR_ANIMATION_ENABLED,
+            ghost_positions=ghost_positions,
+            ghost_color=ghost_color,
+            ghost_enabled=GHOST_PIECE_ENABLED,
         )
         draw_next_shapes(next_pieces, win)
         if paused:
@@ -443,11 +468,16 @@ def parse_args(argv=None):
         action="store_true",
         help="Disable line-clear animation for instant row clears.",
     )
+    parser.add_argument(
+        "--no-ghost",
+        action="store_true",
+        help="Disable ghost piece landing preview.",
+    )
     return parser.parse_args(argv)
 
 
 def run_game(argv=None):
-    global USE_UNIFORM_PIECE_COLOR, LINE_CLEAR_ANIMATION_ENABLED
+    global USE_UNIFORM_PIECE_COLOR, LINE_CLEAR_ANIMATION_ENABLED, GHOST_PIECE_ENABLED
     args = parse_args(argv)
     if args.multicolor:
         USE_UNIFORM_PIECE_COLOR = False
@@ -455,6 +485,9 @@ def run_game(argv=None):
     if args.no_animation:
         LINE_CLEAR_ANIMATION_ENABLED = False
         config.LINE_CLEAR_ANIMATION_ENABLED = False
+    if args.no_ghost:
+        GHOST_PIECE_ENABLED = False
+        config.GHOST_PIECE_ENABLED = False
     pygame.init()
     win = pygame.display.set_mode((screen_width, screen_height))
     pygame.display.set_caption("Tetris")

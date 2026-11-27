@@ -19,6 +19,7 @@ CONTROLS_GUIDE = [
     ("R", "Restart"),
     ("C", "Colors"),
     ("V", "Clear FX"),
+    ("G", "Ghost"),
     ("Ctrl+Q", "Quit"),
 ]
 
@@ -184,9 +185,37 @@ def draw_next_shapes(next_pieces, surface):
     return heading_rect, all_preview_rects
 
 
-def draw_controls_guide(surface, top_y, animation_enabled=None):
+def draw_ghost_piece(surface, ghost_positions, color):
+    if not ghost_positions:
+        return
+    fill_surf = pygame.Surface(
+        (config.block_size, config.block_size), pygame.SRCALPHA
+    )
+    fill_surf.fill((color[0], color[1], color[2], 45))
+    outline_color = (
+        min(255, color[0] + 60),
+        min(255, color[1] + 60),
+        min(255, color[2] + 60),
+    )
+    for x, y in ghost_positions:
+        if y >= 0:
+            rect = pygame.Rect(
+                config.top_left_x + x * config.block_size,
+                config.top_left_y + y * config.block_size,
+                config.block_size,
+                config.block_size,
+            )
+            surface.blit(fill_surf, rect.topleft)
+            pygame.draw.rect(surface, outline_color, rect, 2)
+
+
+def draw_controls_guide(
+    surface, top_y, animation_enabled=None, ghost_enabled=None
+):
     if animation_enabled is None:
         animation_enabled = config.LINE_CLEAR_ANIMATION_ENABLED
+    if ghost_enabled is None:
+        ghost_enabled = config.GHOST_PIECE_ENABLED
 
     left_margin = 24
     right_margin = config.top_left_x - 24
@@ -196,22 +225,24 @@ def draw_controls_guide(surface, top_y, animation_enabled=None):
         surface, (90, 90, 90), (left_margin, int(top_y)), (right_margin, int(top_y)), 1
     )
 
-    heading_font = get_font(22, bold=True)
+    heading_font = get_font(20, bold=True)
     heading_rect = draw_centered_text(
         surface,
         "Controls",
         heading_font,
         (255, 255, 255),
         left_panel_center_x,
-        top_y + 10,
+        top_y + 8,
     )
 
-    row_font = get_font(16)
-    row_y = heading_rect.bottom + 8
+    row_font = get_font(15)
+    row_y = heading_rect.bottom + 6
     row_rects = []
     for key_text, action_text in CONTROLS_GUIDE:
         if key_text == "V":
             action_text = "Anim: On" if animation_enabled else "Anim: Off"
+        elif key_text == "G":
+            action_text = "Ghost: On" if ghost_enabled else "Ghost: Off"
         key_label = row_font.render(key_text, 1, (135, 206, 250))
         action_label = row_font.render(action_text, 1, (215, 215, 215))
 
@@ -222,12 +253,21 @@ def draw_controls_guide(surface, top_y, animation_enabled=None):
         surface.blit(action_label, action_rect)
         row_rects.append((key_rect, action_rect))
 
-        row_y += max(key_rect.height, action_rect.height) + 4
+        row_y += max(key_rect.height, action_rect.height) + 3
 
     return heading_rect, row_rects
 
 
-def draw_window(surface, grid, score=0, last_score=0, animation_enabled=None):
+def draw_window(
+    surface,
+    grid,
+    score=0,
+    last_score=0,
+    animation_enabled=None,
+    ghost_positions=None,
+    ghost_color=None,
+    ghost_enabled=None,
+):
     surface.fill((0, 0, 0))
 
     title_font = get_font(48)
@@ -264,7 +304,7 @@ def draw_window(surface, grid, score=0, last_score=0, animation_enabled=None):
         label_font,
         (255, 255, 255),
         left_panel_center_x,
-        high_score_val_rect.bottom + 24,
+        high_score_val_rect.bottom + 20,
     )
     score_val_rect = draw_centered_text(
         surface,
@@ -276,10 +316,16 @@ def draw_window(surface, grid, score=0, last_score=0, animation_enabled=None):
     )
 
     controls_heading_rect, controls_rows = draw_controls_guide(
-        surface, score_val_rect.bottom + 24, animation_enabled=animation_enabled
+        surface,
+        score_val_rect.bottom + 20,
+        animation_enabled=animation_enabled,
+        ghost_enabled=ghost_enabled,
     )
 
     draw_grid(surface, grid)
+
+    if ghost_positions and ghost_color is not None:
+        draw_ghost_piece(surface, ghost_positions, ghost_color)
 
     for i in range(len(grid)):
         for j in range(len(grid[i])):
