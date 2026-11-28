@@ -2,148 +2,195 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Tetris — Python / Pyodide Web Edition</title>
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
   <main class="stage">
-    <div class="game-container" id="game-container">
-      <canvas id="tetris-canvas" width="900" height="700" aria-label="Tetris game board"></canvas>
+    <div class="handheld-shell">
+      <div class="game-container" id="game-container">
+        <canvas id="tetris-canvas" width="900" height="700" aria-label="Tetris game board"></canvas>
 
-      <!-- Loading overlay while Pyodide initializes -->
-      <div class="overlay" id="loading-overlay">
-        <div class="panel panel-narrow">
-          <h1 class="brand">TETRIS</h1>
-          <div class="accent-bar" aria-hidden="true">
-            <span style="background:#00ffff"></span>
-            <span style="background:#ffff00"></span>
-            <span style="background:#800080"></span>
-            <span style="background:#00ff00"></span>
-            <span style="background:#ff0000"></span>
-            <span style="background:#0000ff"></span>
-            <span style="background:#ffa500"></span>
-          </div>
-          <div class="spinner" aria-hidden="true"></div>
-          <p id="loading-status" class="muted">Loading Python engine via WebAssembly (Pyodide)...</p>
-        </div>
-      </div>
-
-      <!-- Title Screen -->
-      <div class="overlay hidden" id="title-overlay">
-        <div class="panel panel-narrow">
-          <h1 class="brand">TETRIS</h1>
-          <div class="accent-bar" aria-hidden="true">
-            <span style="background:#00ffff"></span>
-            <span style="background:#ffff00"></span>
-            <span style="background:#800080"></span>
-            <span style="background:#00ff00"></span>
-            <span style="background:#ff0000"></span>
-            <span style="background:#0000ff"></span>
-            <span style="background:#ffa500"></span>
-          </div>
-          <p class="subtitle">Python engine running in your browser via WebAssembly (Pyodide)</p>
-          <p class="high-score-line">High Score: <strong id="title-high-score">0</strong></p>
-          <div class="menu-buttons" id="title-menu-buttons">
-            <button type="button" class="menu-btn active" data-action="start">Start Game</button>
-            <button type="button" class="menu-btn" data-action="settings">Settings</button>
-          </div>
-          <p class="footer-hint">Up/Down: Navigate &nbsp;·&nbsp; Enter/Space: Select</p>
-        </div>
-      </div>
-
-      <!-- Pause Menu -->
-      <div class="overlay overlay-dim hidden" id="pause-overlay">
-        <div class="panel panel-pause">
-          <h2>PAUSED</h2>
-          <div class="menu-buttons" id="pause-menu-buttons">
-            <button type="button" class="menu-btn active" data-action="resume">Resume</button>
-            <button type="button" class="menu-btn" data-action="restart">Restart</button>
-            <button type="button" class="menu-btn" data-action="settings">Settings</button>
-            <button type="button" class="menu-btn" data-action="title">Main Menu</button>
-          </div>
-          <p class="footer-hint">P / Esc: Resume &nbsp;·&nbsp; R: Restart</p>
-        </div>
-      </div>
-
-      <!-- Game Over Overlay -->
-      <div class="overlay overlay-dim hidden" id="gameover-overlay">
-        <div class="panel panel-pause">
-          <h2 class="danger">GAME OVER</h2>
-          <p class="gameover-stat">Score: <strong id="gameover-score">0</strong></p>
-          <p class="gameover-stat">High Score: <strong id="gameover-high-score">0</strong></p>
-          <div class="menu-buttons">
-            <button type="button" class="menu-btn active" id="btn-play-again">Play Again</button>
-            <button type="button" class="menu-btn" id="btn-gameover-title">Main Menu</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Settings Modal -->
-      <div class="overlay hidden" id="settings-overlay">
-        <div class="panel panel-settings">
-          <h2>SETTINGS</h2>
-          <div class="settings-list">
-            <label class="setting-row">
-              <span>Uniform Piece Color</span>
-              <input type="checkbox" id="opt-uniform">
-            </label>
-            <label class="setting-row">
-              <span>Line-Clear Animation</span>
-              <input type="checkbox" id="opt-animation">
-            </label>
-            <label class="setting-row">
-              <span>Ghost Piece</span>
-              <input type="checkbox" id="opt-ghost">
-            </label>
-            <label class="setting-row">
-              <span>Mute Audio</span>
-              <input type="checkbox" id="opt-muted">
-            </label>
-            <div class="setting-row">
-              <span>Music Volume (<span id="val-music-vol">50%</span>)</span>
-              <input type="range" id="opt-music-vol" min="0" max="100" step="10">
+        <!-- Loading overlay while Pyodide initializes -->
+        <div class="overlay" id="loading-overlay">
+          <div class="panel panel-narrow">
+            <h1 class="brand">TETRIS</h1>
+            <div class="accent-bar" aria-hidden="true">
+              <span style="background:#00ffff"></span>
+              <span style="background:#ffff00"></span>
+              <span style="background:#800080"></span>
+              <span style="background:#00ff00"></span>
+              <span style="background:#ff0000"></span>
+              <span style="background:#0000ff"></span>
+              <span style="background:#ffa500"></span>
             </div>
-            <div class="setting-row">
-              <span>SFX Volume (<span id="val-sfx-vol">70%</span>)</span>
-              <input type="range" id="opt-sfx-vol" min="0" max="100" step="10">
+            <div class="spinner" aria-hidden="true"></div>
+            <p id="loading-status" class="muted">Loading Python engine via WebAssembly (Pyodide)...</p>
+          </div>
+        </div>
+
+        <!-- Title Screen -->
+        <div class="overlay hidden" id="title-overlay">
+          <div class="panel panel-narrow">
+            <h1 class="brand">TETRIS</h1>
+            <div class="accent-bar" aria-hidden="true">
+              <span style="background:#00ffff"></span>
+              <span style="background:#ffff00"></span>
+              <span style="background:#800080"></span>
+              <span style="background:#00ff00"></span>
+              <span style="background:#ff0000"></span>
+              <span style="background:#0000ff"></span>
+              <span style="background:#ffa500"></span>
+            </div>
+            <p class="subtitle">Python engine running in your browser via WebAssembly (Pyodide)</p>
+            <p class="high-score-line">High Score: <strong id="title-high-score">0</strong></p>
+            <div class="menu-buttons" id="title-menu-buttons">
+              <button type="button" class="menu-btn active" data-action="start">Start Game</button>
+              <button type="button" class="menu-btn" data-action="settings">Settings</button>
+            </div>
+            <p class="footer-hint">Up/Down: Navigate &nbsp;·&nbsp; Enter/Space: Select</p>
+          </div>
+        </div>
+
+        <!-- Pause Menu -->
+        <div class="overlay overlay-dim hidden" id="pause-overlay">
+          <div class="panel panel-pause">
+            <h2>PAUSED</h2>
+            <div class="menu-buttons" id="pause-menu-buttons">
+              <button type="button" class="menu-btn active" data-action="resume">Resume</button>
+              <button type="button" class="menu-btn" data-action="restart">Restart</button>
+              <button type="button" class="menu-btn" data-action="settings">Settings</button>
+              <button type="button" class="menu-btn" data-action="title">Main Menu</button>
+            </div>
+            <p class="footer-hint">P / Esc: Resume &nbsp;·&nbsp; R: Restart</p>
+          </div>
+        </div>
+
+        <!-- Game Over Overlay -->
+        <div class="overlay overlay-dim hidden" id="gameover-overlay">
+          <div class="panel panel-pause">
+            <h2 class="danger">GAME OVER</h2>
+            <p class="gameover-stat">Score: <strong id="gameover-score">0</strong></p>
+            <p class="gameover-stat">High Score: <strong id="gameover-high-score">0</strong></p>
+            <div class="menu-buttons">
+              <button type="button" class="menu-btn active" id="btn-play-again">Play Again</button>
+              <button type="button" class="menu-btn" id="btn-gameover-title">Main Menu</button>
             </div>
           </div>
-          <div class="settings-actions">
-            <button type="button" class="menu-btn" id="btn-open-keybinds">Controls / Keybindings &rsaquo;</button>
+        </div>
+
+        <!-- Settings Modal -->
+        <div class="overlay hidden" id="settings-overlay">
+          <div class="panel panel-settings">
+            <h2>SETTINGS</h2>
+            <div class="settings-list">
+              <label class="setting-row">
+                <span>Uniform Piece Color</span>
+                <input type="checkbox" id="opt-uniform">
+              </label>
+              <label class="setting-row">
+                <span>Line-Clear Animation</span>
+                <input type="checkbox" id="opt-animation">
+              </label>
+              <label class="setting-row">
+                <span>Ghost Piece</span>
+                <input type="checkbox" id="opt-ghost">
+              </label>
+              <label class="setting-row">
+                <span>Mute Audio</span>
+                <input type="checkbox" id="opt-muted">
+              </label>
+              <div class="setting-row">
+                <span>Music Volume (<span id="val-music-vol">50%</span>)</span>
+                <input type="range" id="opt-music-vol" min="0" max="100" step="10">
+              </div>
+              <div class="setting-row">
+                <span>SFX Volume (<span id="val-sfx-vol">70%</span>)</span>
+                <input type="range" id="opt-sfx-vol" min="0" max="100" step="10">
+              </div>
+            </div>
+            <div class="settings-actions">
+              <button type="button" class="menu-btn" id="btn-open-keybinds">Controls / Keybindings &rsaquo;</button>
+              <div class="settings-bottom-row">
+                <button type="button" class="menu-btn btn-secondary" id="btn-reset-settings">Reset Defaults</button>
+                <button type="button" class="menu-btn active" id="btn-close-settings">Done</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Keybindings Editor -->
+        <div class="overlay hidden" id="keybinds-overlay">
+          <div class="panel panel-keybinds">
+            <h2>CONTROLS &amp; KEYBINDINGS</h2>
+            <p class="muted small" id="keybind-hint">Click a binding to rebind (Esc cancels; Backspace clears Alternative).</p>
+            <div class="keybinds-table" id="keybinds-table"></div>
             <div class="settings-bottom-row">
-              <button type="button" class="menu-btn btn-secondary" id="btn-reset-settings">Reset Defaults</button>
-              <button type="button" class="menu-btn active" id="btn-close-settings">Done</button>
+              <button type="button" class="menu-btn btn-secondary" id="btn-reset-keybinds">Reset Defaults</button>
+              <button type="button" class="menu-btn active" id="btn-close-keybinds">Back</button>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- Keybindings Editor -->
-      <div class="overlay hidden" id="keybinds-overlay">
-        <div class="panel panel-keybinds">
-          <h2>CONTROLS &amp; KEYBINDINGS</h2>
-          <p class="muted small" id="keybind-hint">Click a binding to rebind (Esc cancels; Backspace clears Alternative).</p>
-          <div class="keybinds-table" id="keybinds-table"></div>
-          <div class="settings-bottom-row">
-            <button type="button" class="menu-btn btn-secondary" id="btn-reset-keybinds">Reset Defaults</button>
-            <button type="button" class="menu-btn active" id="btn-close-keybinds">Back</button>
+      <!-- Retro Handheld Console Deck (shown automatically on mobile / touch screens) -->
+      <section class="handheld-deck" id="handheld-deck" aria-label="Handheld game controls">
+        <div class="pill-bar">
+          <button type="button" class="pill-btn" data-touch="hold" aria-label="Hold piece">
+            <span class="pill-cap"></span>
+            <span class="pill-label">HOLD</span>
+          </button>
+          <button type="button" class="pill-btn" id="btn-touch-mute" data-touch="toggle_mute" aria-label="Toggle mute">
+            <span class="pill-cap"></span>
+            <span class="pill-label" id="touch-mute-label">SOUND</span>
+          </button>
+          <button type="button" class="pill-btn" data-touch="pause" aria-label="Pause game">
+            <span class="pill-cap"></span>
+            <span class="pill-label">PAUSE</span>
+          </button>
+        </div>
+
+        <div class="controls-main">
+          <!-- Left Thumb: Classic Cross D-Pad -->
+          <div class="dpad" role="group" aria-label="Directional pad">
+            <button type="button" class="dpad-btn dpad-up" data-touch="hard_drop" aria-label="Hard drop">
+              <span class="dpad-arrow">&#9650;</span>
+              <span class="dpad-sub">DROP</span>
+            </button>
+            <button type="button" class="dpad-btn dpad-left" data-touch="move_left" aria-label="Move left">
+              <span class="dpad-arrow">&#9664;</span>
+            </button>
+            <div class="dpad-center" aria-hidden="true">
+              <span class="dpad-dimple"></span>
+            </div>
+            <button type="button" class="dpad-btn dpad-right" data-touch="move_right" aria-label="Move right">
+              <span class="dpad-arrow">&#9654;</span>
+            </button>
+            <button type="button" class="dpad-btn dpad-down" data-touch="soft_drop" aria-label="Soft drop">
+              <span class="dpad-arrow">&#9660;</span>
+            </button>
+          </div>
+
+          <!-- Right Thumb: Classic Angled B / A Round Action Buttons -->
+          <div class="ab-cluster" role="group" aria-label="Rotation buttons">
+            <div class="ab-cradle">
+              <div class="ab-slot ab-slot-b">
+                <button type="button" class="ab-btn ab-btn-b" data-touch="rotate_ccw" aria-label="Rotate counter-clockwise">
+                  <span class="ab-letter">B</span>
+                  <span class="ab-icon">&#8634;</span>
+                </button>
+              </div>
+              <div class="ab-slot ab-slot-a">
+                <button type="button" class="ab-btn ab-btn-a" data-touch="rotate_cw" aria-label="Rotate clockwise">
+                  <span class="ab-letter">A</span>
+                  <span class="ab-icon">&#8635;</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
-      </div>
-    </div>
-
-    <!-- Compact touch / mobile controls (visible on touch/narrow screens) -->
-    <div class="touch-controls" id="touch-controls" aria-label="Touch controls">
-      <div class="touch-row">
-        <button type="button" class="touch-btn" data-touch="move_left">&larr;</button>
-        <button type="button" class="touch-btn" data-touch="soft_drop">&darr;</button>
-        <button type="button" class="touch-btn" data-touch="move_right">&rarr;</button>
-        <button type="button" class="touch-btn" data-touch="rotate_cw">Rot</button>
-        <button type="button" class="touch-btn touch-accent" data-touch="hard_drop">Drop</button>
-        <button type="button" class="touch-btn" data-touch="hold">Hold</button>
-        <button type="button" class="touch-btn" data-touch="pause">II</button>
-      </div>
+      </section>
     </div>
   </main>
 

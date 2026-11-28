@@ -7,14 +7,17 @@
   const STORAGE_SETTINGS_KEY = "yonatank_tetris_settings_v1";
   const STORAGE_HIGHSCORE_KEY = "yonatank_tetris_highscore_v1";
 
-  const CANVAS_W = 900;
-  const CANVAS_H = 700;
+  const DESKTOP_W = 900;
+  const DESKTOP_H = 700;
+  const MOBILE_W = 540;
+  const MOBILE_H = 640;
   const PLAY_W = 300;
   const PLAY_H = 600;
   const BLOCK = 30;
-  const TOP_X = (CANVAS_W - PLAY_W) / 2; // 300
-  const TOP_Y = CANVAS_H - PLAY_H - 20;  // 80
   const OUTLINE_COLOR = "#ebf5ff";
+
+  const MOBILE_MEDIA_QUERY = "(hover: none) and (pointer: coarse), (max-width: 720px)";
+  let isMobileLayout = window.matchMedia(MOBILE_MEDIA_QUERY).matches;
 
   const DEFAULT_KEYBINDS = {
     move_left: ["ArrowLeft", "KeyA"],
@@ -178,6 +181,27 @@
   const valSfxVol = document.getElementById("val-sfx-vol");
   const keybindsTable = document.getElementById("keybinds-table");
   const keybindHint = document.getElementById("keybind-hint");
+  const btnTouchMute = document.getElementById("btn-touch-mute");
+  const touchMuteLabel = document.getElementById("touch-mute-label");
+
+  function syncCanvasResolution() {
+    isMobileLayout = window.matchMedia(MOBILE_MEDIA_QUERY).matches;
+    const targetW = isMobileLayout ? MOBILE_W : DESKTOP_W;
+    const targetH = isMobileLayout ? MOBILE_H : DESKTOP_H;
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+  }
+
+  function syncTouchMuteUI() {
+    if (!btnTouchMute || !touchMuteLabel) return;
+    btnTouchMute.classList.toggle("muted", settings.muted);
+    touchMuteLabel.textContent = settings.muted ? "MUTED" : "SOUND";
+  }
+
+  syncCanvasResolution();
+  window.addEventListener("resize", syncCanvasResolution);
 
   const audio = new window.WebAudioEngine();
   let settings = loadSettings();
@@ -191,6 +215,7 @@
   let pauseSelection = 0;
 
   audio.applySettings(settings);
+  syncTouchMuteUI();
 
   function callPy(cmd, payload) {
     if (!pyDispatch) return null;
@@ -292,6 +317,7 @@
   function pushSettingsToEngine() {
     saveSettings(settings);
     audio.applySettings(settings);
+    syncTouchMuteUI();
     if (pyDispatch && gameState) {
       applyState(
         callPy("set_options", {
@@ -395,61 +421,156 @@
     }
   }
 
-  function drawCanvas() {
+  function drawPlayfield(s, topX, topY) {
+    // Playfield grid lines
+    ctx.strokeStyle = "#525252";
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 20; i++) {
+      const y = topY + i * BLOCK + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(topX, y);
+      ctx.lineTo(topX + PLAY_W, y);
+      ctx.stroke();
+    }
+    for (let j = 0; j < 10; j++) {
+      const x = topX + j * BLOCK + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(x, topY);
+      ctx.lineTo(x, topY + PLAY_H);
+      ctx.stroke();
+    }
+
+    // Ghost piece
+    if (s.ghost && s.ghost.length && s.ghost_color) {
+      const [r, g, b] = s.ghost_color;
+      ctx.fillStyle = `rgba(${r}, ${g}, ${b}, 0.2)`;
+      ctx.strokeStyle = `rgb(${Math.min(255, r + 60)}, ${Math.min(255, g + 60)}, ${Math.min(255, b + 60)})`;
+      ctx.lineWidth = 2;
+      for (const [gx, gy] of s.ghost) {
+        const px = topX + gx * BLOCK;
+        const py = topY + gy * BLOCK;
+        ctx.fillRect(px, py, BLOCK, BLOCK);
+        ctx.strokeRect(px + 1, py + 1, BLOCK - 2, BLOCK - 2);
+      }
+    }
+
+    // Filled grid cells
+    for (let i = 0; i < 20; i++) {
+      for (let j = 0; j < 10; j++) {
+        const cell = s.grid[i][j];
+        if (cell) {
+          drawBlock(topX + j * BLOCK, topY + i * BLOCK, BLOCK, cell);
+        }
+      }
+    }
+
+    // Playfield border
+    ctx.strokeStyle = "#ff0000";
+    ctx.lineWidth = 5;
+    ctx.strokeRect(topX + 2.5, topY + 2.5, PLAY_W - 5, PLAY_H - 5);
+  }
+
+  function drawMobileCanvas(s) {
+    const topX = (MOBILE_W - PLAY_W) / 2; // 120
+    const topY = (MOBILE_H - PLAY_H) / 2; // 20
+
     ctx.fillStyle = "#000000";
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+    ctx.fillRect(0, 0, MOBILE_W, MOBILE_H);
+
+    // Compact left stats column (0..120)
+    const leftCx = topX / 2;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+
+    const statBlocks = [
+      ["BEST", String(Math.max(loadHighScore(), s.high_score)), topY + 24],
+      ["SCORE", String(s.score), topY + 124],
+      ["LEVEL", String(s.level), topY + 224],
+      ["LINES", String(s.lines), topY + 324],
+    ];
+    for (const [label, val, y] of statBlocks) {
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "700 15px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText(label, leftCx, y);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "700 22px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText(val, leftCx, y + 24);
+    }
+
+    // Center playfield (300x600 -> 55.6% of total width for large mobile blocks!)
+    drawPlayfield(s, topX, topY);
+
+    // Compact right column (420..540): HOLD + 3 NEXT
+    const rightX = topX + PLAY_W;
+    const rightCx = rightX + (MOBILE_W - rightX) / 2;
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.font = "700 15px 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = s.can_hold ? "#ffffff" : "#787878";
+    ctx.fillText("HOLD", rightCx, topY + 14);
+
+    const holdW = 92;
+    const holdH = 78;
+    const holdX = Math.round(rightCx - holdW / 2);
+    const holdY = topY + 38;
+    ctx.strokeStyle = s.can_hold ? "#6e6e6e" : "#444444";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(holdX, holdY, holdW, holdH);
+    drawPreviewPiece(s.hold, rightCx, holdY, 16, holdH, !s.can_hold);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText("NEXT", rightCx, topY + 146);
+
+    const slotStart = topY + 174;
+    const slotH = 104;
+    (s.next_pieces || []).forEach((piece, idx) => {
+      drawPreviewPiece(piece, rightCx, slotStart + idx * slotH, 16, slotH, false);
+    });
+  }
+
+  function drawDesktopCanvas(s) {
+    const topX = (DESKTOP_W - PLAY_W) / 2; // 300
+    const topY = DESKTOP_H - PLAY_H - 20;  // 80
+
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(0, 0, DESKTOP_W, DESKTOP_H);
 
     // Title
     ctx.fillStyle = "#ffffff";
     ctx.font = "bold 42px 'Segoe UI', system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("Tetris", TOP_X + PLAY_W / 2, TOP_Y / 2);
-
-    const s = gameState || {
-      grid: Array.from({ length: 20 }, () => Array(10).fill(null)),
-      ghost: [],
-      ghost_color: null,
-      hold: null,
-      can_hold: true,
-      next_pieces: [],
-      score: 0,
-      high_score: loadHighScore(),
-      level: 1,
-      lines: 0,
-      use_uniform_piece_color: settings.useUniformColor,
-      line_clear_animation: settings.lineClearAnimation,
-      ghost_piece: settings.ghostPiece,
-    };
+    ctx.fillText("Tetris", topX + PLAY_W / 2, topY / 2);
 
     // Left sidebar: High Score, Score, Level/Lines
-    const leftCx = TOP_X / 2;
+    const leftCx = topX / 2;
     ctx.textBaseline = "top";
     ctx.textAlign = "center";
 
     ctx.fillStyle = "#ffffff";
     ctx.font = "600 22px 'Segoe UI', system-ui, sans-serif";
-    ctx.fillText("High Score", leftCx, TOP_Y + 10);
-    ctx.fillText(String(Math.max(loadHighScore(), s.high_score)), leftCx, TOP_Y + 38);
+    ctx.fillText("High Score", leftCx, topY + 10);
+    ctx.fillText(String(Math.max(loadHighScore(), s.high_score)), leftCx, topY + 38);
 
-    ctx.fillText("Score", leftCx, TOP_Y + 78);
-    ctx.fillText(String(s.score), leftCx, TOP_Y + 106);
+    ctx.fillText("Score", leftCx, topY + 78);
+    ctx.fillText(String(s.score), leftCx, topY + 106);
 
     ctx.font = "600 18px 'Segoe UI', system-ui, sans-serif";
     ctx.fillStyle = "#cccccc";
-    ctx.fillText("Level", TOP_X * 0.28, TOP_Y + 148);
-    ctx.fillText("Lines", TOP_X * 0.72, TOP_Y + 148);
+    ctx.fillText("Level", topX * 0.28, topY + 148);
+    ctx.fillText("Lines", topX * 0.72, topY + 148);
     ctx.fillStyle = "#ffffff";
-    ctx.fillText(String(s.level), TOP_X * 0.28, TOP_Y + 172);
-    ctx.fillText(String(s.lines), TOP_X * 0.72, TOP_Y + 172);
+    ctx.fillText(String(s.level), topX * 0.28, topY + 172);
+    ctx.fillText(String(s.lines), topX * 0.72, topY + 172);
 
     // Divider + dynamic Controls guide
-    const divY = TOP_Y + 208;
+    const divY = topY + 208;
     ctx.strokeStyle = "#5a5a5a";
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(24, divY);
-    ctx.lineTo(TOP_X - 24, divY);
+    ctx.lineTo(topX - 24, divY);
     ctx.stroke();
 
     ctx.fillStyle = "#ffffff";
@@ -489,83 +610,63 @@
       ctx.fillText(keys, 24, rowY);
       ctx.textAlign = "right";
       ctx.fillStyle = "#d7d7d7";
-      ctx.fillText(action, TOP_X - 24, rowY);
+      ctx.fillText(action, topX - 24, rowY);
       rowY += 27;
     }
 
-    // Playfield grid lines
-    ctx.strokeStyle = "#525252";
-    ctx.lineWidth = 1;
-    for (let i = 0; i < 20; i++) {
-      const y = TOP_Y + i * BLOCK + 0.5;
-      ctx.beginPath();
-      ctx.moveTo(TOP_X, y);
-      ctx.lineTo(TOP_X + PLAY_W, y);
-      ctx.stroke();
-    }
-    for (let j = 0; j < 10; j++) {
-      const x = TOP_X + j * BLOCK + 0.5;
-      ctx.beginPath();
-      ctx.moveTo(x, TOP_Y);
-      ctx.lineTo(x, TOP_Y + PLAY_H);
-      ctx.stroke();
-    }
-
-    // Ghost piece
-    if (s.ghost && s.ghost.length && s.ghost_color) {
-      const [r, g, b] = s.ghost_color;
-      ctx.fillStyle = `rgba(${r}, ${g}, ${b}, 0.2)`;
-      ctx.strokeStyle = `rgb(${Math.min(255, r + 60)}, ${Math.min(255, g + 60)}, ${Math.min(255, b + 60)})`;
-      ctx.lineWidth = 2;
-      for (const [gx, gy] of s.ghost) {
-        const px = TOP_X + gx * BLOCK;
-        const py = TOP_Y + gy * BLOCK;
-        ctx.fillRect(px, py, BLOCK, BLOCK);
-        ctx.strokeRect(px + 1, py + 1, BLOCK - 2, BLOCK - 2);
-      }
-    }
-
-    // Filled grid cells
-    for (let i = 0; i < 20; i++) {
-      for (let j = 0; j < 10; j++) {
-        const cell = s.grid[i][j];
-        if (cell) {
-          drawBlock(TOP_X + j * BLOCK, TOP_Y + i * BLOCK, BLOCK, cell);
-        }
-      }
-    }
-
-    // Playfield border
-    ctx.strokeStyle = "#ff0000";
-    ctx.lineWidth = 5;
-    ctx.strokeRect(TOP_X + 2.5, TOP_Y + 2.5, PLAY_W - 5, PLAY_H - 5);
+    drawPlayfield(s, topX, topY);
 
     // Right sidebar: Hold + Next Shapes
-    const rightX = TOP_X + PLAY_W;
-    const rightCx = rightX + (CANVAS_W - rightX) / 2;
+    const rightX = topX + PLAY_W;
+    const rightCx = rightX + (DESKTOP_W - rightX) / 2;
 
     ctx.textAlign = "center";
     ctx.font = "600 22px 'Segoe UI', system-ui, sans-serif";
     ctx.fillStyle = s.can_hold ? "#ffffff" : "#8c8c8c";
-    ctx.fillText("Hold", rightCx, TOP_Y + 18);
+    ctx.fillText("Hold", rightCx, topY + 18);
 
     const holdBoxW = 140;
     const holdBoxH = 105;
     const holdBoxX = Math.round(rightCx - holdBoxW / 2);
-    const holdBoxY = TOP_Y + 52;
+    const holdBoxY = topY + 52;
     ctx.strokeStyle = s.can_hold ? "#6e6e6e" : "#444444";
     ctx.lineWidth = 2;
     ctx.strokeRect(holdBoxX, holdBoxY, holdBoxW, holdBoxH);
     drawPreviewPiece(s.hold, rightCx, holdBoxY, 22, holdBoxH, !s.can_hold);
 
     ctx.fillStyle = "#ffffff";
-    ctx.fillText("Next Shapes", rightCx, TOP_Y + 182);
+    ctx.fillText("Next Shapes", rightCx, topY + 182);
 
-    const slotTopStart = TOP_Y + 220;
+    const slotTopStart = topY + 220;
     const slotH = 115;
     (s.next_pieces || []).forEach((piece, idx) => {
       drawPreviewPiece(piece, rightCx, slotTopStart + idx * slotH, 22, slotH, false);
     });
+  }
+
+  function drawCanvas() {
+    syncCanvasResolution();
+    const s = gameState || {
+      grid: Array.from({ length: 20 }, () => Array(10).fill(null)),
+      ghost: [],
+      ghost_color: null,
+      hold: null,
+      can_hold: true,
+      next_pieces: [],
+      score: 0,
+      high_score: loadHighScore(),
+      level: 1,
+      lines: 0,
+      use_uniform_piece_color: settings.useUniformColor,
+      line_clear_animation: settings.lineClearAnimation,
+      ghost_piece: settings.ghostPiece,
+    };
+
+    if (isMobileLayout) {
+      drawMobileCanvas(s);
+    } else {
+      drawDesktopCanvas(s);
+    }
   }
 
   function frameLoop(now) {
@@ -868,12 +969,35 @@
     setScreen("settings");
   });
 
-  // Touch buttons
+  // Handheld console touch buttons with pointer capture & subtle haptic feedback
+  function hapticTap(ms = 10) {
+    if (navigator.vibrate) {
+      try {
+        navigator.vibrate(ms);
+      } catch (_) {}
+    }
+  }
+
   document.querySelectorAll("[data-touch]").forEach(btn => {
     const action = btn.dataset.touch;
+    const isRepeatable = ["move_left", "move_right", "soft_drop"].includes(action);
+
     btn.addEventListener("pointerdown", e => {
       e.preventDefault();
       audio.unlock();
+      btn.classList.add("pressed");
+      if (btn.setPointerCapture) {
+        try {
+          btn.setPointerCapture(e.pointerId);
+        } catch (_) {}
+      }
+      hapticTap(action === "hard_drop" ? 16 : 8);
+
+      if (action === "toggle_mute") {
+        settings.muted = !settings.muted;
+        pushSettingsToEngine();
+        return;
+      }
       if (action === "pause") {
         if (screenMode === "playing") pauseGame();
         else if (screenMode === "paused") resumeGame();
@@ -883,12 +1007,17 @@
         applyState(callPy("press", { action }));
       }
     });
-    btn.addEventListener("pointerup", () => {
-      if (pyDispatch && ["move_left", "move_right", "soft_drop"].includes(action)) {
+
+    const endTouch = () => {
+      btn.classList.remove("pressed");
+      if (pyDispatch && isRepeatable) {
         callPy("release", { action });
       }
-    });
+    };
+
+    btn.addEventListener("pointerup", endTouch);
     btn.addEventListener("pointercancel", () => {
+      btn.classList.remove("pressed");
       if (pyDispatch) callPy("release_all");
     });
   });

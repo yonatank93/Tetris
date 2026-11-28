@@ -1734,6 +1734,29 @@ class TestStage21WebBundleAndWorkflow(unittest.TestCase):
             ):
                 self.assertTrue((out_dir / fname).is_file(), f"Missing {fname}")
 
+            # Verify retro handheld mobile console controls are bundled
+            html = (out_dir / "index.html").read_text(encoding="utf-8")
+            css = (out_dir / "style.css").read_text(encoding="utf-8")
+            js = (out_dir / "app.js").read_text(encoding="utf-8")
+            for token in (
+                "handheld-deck",
+                "dpad",
+                "ab-cluster",
+                'data-touch="hard_drop"',
+                'data-touch="move_left"',
+                'data-touch="move_right"',
+                'data-touch="soft_drop"',
+                'data-touch="rotate_cw"',
+                'data-touch="rotate_ccw"',
+                'data-touch="hold"',
+                'data-touch="toggle_mute"',
+                'data-touch="pause"',
+            ):
+                self.assertIn(token, html)
+            self.assertIn(".dpad-up", css)
+            self.assertIn(".ab-cradle", css)
+            self.assertIn("drawMobileCanvas", js)
+
             # Extract zip into an isolated folder and verify it runs without pygame or repo root
             extract_dir = Path(tmpdir) / "unpacked"
             with zipfile.ZipFile(out_dir / "tetris_pkg.zip", "r") as zf:
