@@ -10,7 +10,8 @@
   <main class="stage">
     <div class="handheld-shell">
       <div class="game-container" id="game-container">
-        <canvas id="tetris-canvas" width="900" height="700" aria-label="Tetris game board"></canvas>
+        <canvas id="tetris-canvas" width="900" height="700" tabindex="0" aria-label="Tetris game board"></canvas>
+        <button type="button" class="focus-banner hidden" id="focus-banner">Click here to restore keyboard controls</button>
 
         <!-- Loading overlay while Pyodide initializes -->
         <div class="overlay" id="loading-overlay">

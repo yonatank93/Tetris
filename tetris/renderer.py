@@ -8,6 +8,8 @@ except ImportError:
 pygame.font.init()
 
 _FONT_CACHE = {}
+_GHOST_SURF_CACHE = {}
+_PAUSE_OVERLAY_SURF = None
 
 CONTROLS_GUIDE = [
     ("Left/Right, A/D", "Move"),
@@ -37,7 +39,10 @@ def get_font(size, bold=False):
 
 
 def clear_font_cache():
+    global _PAUSE_OVERLAY_SURF
     _FONT_CACHE.clear()
+    _GHOST_SURF_CACHE.clear()
+    _PAUSE_OVERLAY_SURF = None
 
 
 def draw_block(
@@ -188,14 +193,18 @@ def draw_next_shapes(next_pieces, surface):
 def draw_ghost_piece(surface, ghost_positions, color):
     if not ghost_positions:
         return
-    fill_surf = pygame.Surface(
-        (config.block_size, config.block_size), pygame.SRCALPHA
-    )
-    fill_surf.fill((color[0], color[1], color[2], 45))
+    key = tuple(color[:3])
+    fill_surf = _GHOST_SURF_CACHE.get(key)
+    if fill_surf is None:
+        fill_surf = pygame.Surface(
+            (config.block_size, config.block_size), pygame.SRCALPHA
+        )
+        fill_surf.fill((key[0], key[1], key[2], 45))
+        _GHOST_SURF_CACHE[key] = fill_surf
     outline_color = (
-        min(255, color[0] + 60),
-        min(255, color[1] + 60),
-        min(255, color[2] + 60),
+        min(255, key[0] + 60),
+        min(255, key[1] + 60),
+        min(255, key[2] + 60),
     )
     for x, y in ghost_positions:
         if y >= 0:
@@ -450,9 +459,13 @@ def draw_window(
 
 
 def draw_pause_overlay(surface, selected_index=0):
-    overlay = pygame.Surface((config.play_width, config.play_height), pygame.SRCALPHA)
-    overlay.fill((0, 0, 0, 195))
-    surface.blit(overlay, (config.top_left_x, config.top_left_y))
+    global _PAUSE_OVERLAY_SURF
+    if _PAUSE_OVERLAY_SURF is None:
+        _PAUSE_OVERLAY_SURF = pygame.Surface(
+            (config.play_width, config.play_height), pygame.SRCALPHA
+        )
+        _PAUSE_OVERLAY_SURF.fill((0, 0, 0, 195))
+    surface.blit(_PAUSE_OVERLAY_SURF, (config.top_left_x, config.top_left_y))
 
     center_x = config.top_left_x + config.play_width / 2
     center_y = config.top_left_y + config.play_height / 2

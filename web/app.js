@@ -177,6 +177,24 @@
   const keybindHint = document.getElementById("keybind-hint");
   const btnTouchMute = document.getElementById("btn-touch-mute");
   const touchMuteLabel = document.getElementById("touch-mute-label");
+  const focusBanner = document.getElementById("focus-banner");
+
+  let canvasDirty = true;
+
+  function markCanvasDirty() {
+    canvasDirty = true;
+  }
+
+  function focusGame() {
+    if (document.activeElement && document.activeElement !== canvas && document.activeElement.blur) {
+      document.activeElement.blur();
+    }
+    try {
+      window.focus();
+      canvas.focus({ preventScroll: true });
+    } catch (_) {}
+    if (focusBanner) focusBanner.classList.add("hidden");
+  }
 
   function syncCanvasResolution() {
     isMobileLayout = window.matchMedia(MOBILE_MEDIA_QUERY).matches;
@@ -185,6 +203,7 @@
     if (canvas.width !== targetW || canvas.height !== targetH) {
       canvas.width = targetW;
       canvas.height = targetH;
+      canvasDirty = true;
     }
   }
 
@@ -218,8 +237,9 @@
   }
 
   function applyState(nextState) {
-    if (!nextState) return;
+    if (!nextState || nextState.unchanged) return;
     gameState = nextState;
+    canvasDirty = true;
     if (gameState.high_score > loadHighScore()) {
       saveHighScore(gameState.high_score);
     }
@@ -239,23 +259,30 @@
 
   function setScreen(mode) {
     screenMode = mode;
+    canvasDirty = true;
     loadingOverlay.classList.toggle("hidden", mode !== "loading");
     titleOverlay.classList.toggle("hidden", mode !== "title");
     pauseOverlay.classList.toggle("hidden", mode !== "paused");
     gameoverOverlay.classList.toggle("hidden", mode !== "gameover");
     settingsOverlay.classList.toggle("hidden", mode !== "settings");
     keybindsOverlay.classList.toggle("hidden", mode !== "keybinds");
+    if (focusBanner && mode !== "playing") {
+      focusBanner.classList.add("hidden");
+    }
 
     if (mode === "title") {
       titleHighScoreEl.textContent = String(loadHighScore());
       audio.setDucked(false);
       updateMenuHighlight("title-menu-buttons", titleSelection);
+      focusGame();
     } else if (mode === "paused") {
       audio.setDucked(true);
       updateMenuHighlight("pause-menu-buttons", pauseSelection);
+      focusGame();
     } else if (mode === "playing") {
       audio.setDucked(false);
       audio.startMusic();
+      focusGame();
     } else if (mode === "settings") {
       audio.setDucked(false);
       syncSettingsUI();
@@ -312,6 +339,7 @@
     saveSettings(settings);
     audio.applySettings(settings);
     syncTouchMuteUI();
+    markCanvasDirty();
     if (pyDispatch && gameState) {
       applyState(
         callPy("set_options", {
@@ -641,10 +669,14 @@
     lastFrameTime = now;
 
     if (screenMode === "playing" && pyDispatch && gameState && !gameState.game_over) {
-      applyState(callPy("step", { dt }));
+      applyState(callPy("step", { dt, skip_unchanged: true }));
     }
 
-    drawCanvas();
+    syncCanvasResolution();
+    if (canvasDirty) {
+      drawCanvas();
+      canvasDirty = false;
+    }
     requestAnimationFrame(frameLoop);
   }
 
@@ -835,7 +867,29 @@
 
   window.addEventListener("blur", () => {
     if (pyDispatch) callPy("release_all");
+    if (focusBanner && screenMode === "playing" && !isMobileLayout) {
+      focusBanner.classList.remove("hidden");
+    }
   });
+
+  window.addEventListener("focus", () => {
+    if (focusBanner) focusBanner.classList.add("hidden");
+    if (screenMode === "playing") {
+      canvas.focus({ preventScroll: true });
+    }
+  });
+
+  canvas.addEventListener("pointerdown", () => {
+    audio.unlock();
+    focusGame();
+  });
+
+  if (focusBanner) {
+    focusBanner.addEventListener("click", () => {
+      audio.unlock();
+      focusGame();
+    });
+  }
 
   // Button event wiring
   document.querySelectorAll("#title-menu-buttons .menu-btn").forEach(btn => {

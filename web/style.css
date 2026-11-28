@@ -52,6 +52,24 @@ html, body {
   width: 100%;
   height: 100%;
   background: #000000;
+  outline: none;
+}
+
+.focus-banner {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid #46afe1;
+  background: rgba(13, 21, 34, 0.94);
+  color: #e0f2fe;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
 }
 
 .overlay {

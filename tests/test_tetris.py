@@ -1645,6 +1645,34 @@ class TestStage20WebEngineAndCleanup(unittest.TestCase):
         self.assertEqual(s_done["lines"], 1)
         self.assertIn("line_clear", s_done["events"])
 
+    def test_web_engine_das_buffering_during_clear_and_skip_unchanged_optimization(self):
+        from tetris.web_engine import WebTetrisGame
+
+        game = WebTetrisGame(high_score=0, line_clear_animation=True)
+        # Idle frame with skip_unchanged returns tiny unchanged sentinel
+        idle = game.step(16, skip_unchanged=True)
+        self.assertEqual(idle, {"unchanged": True})
+
+        # Trigger a line clear animation
+        c = tetris_main.UNIFORM_PIECE_COLOR
+        game.locked_positions = {(x, 19): c for x in range(10) if x not in (3, 4, 5, 6)}
+        game.current_piece = tetris_main.Piece(5, 5, tetris_shapes.I)
+        game.current_piece.rotation = 1
+        game.press("hard_drop")
+        self.assertTrue(game.clearing_rows)
+
+        # Press and hold Move Left during the 260ms line-clear animation
+        game.press("move_left")
+        game.step(150, skip_unchanged=True)
+        game.step(150, skip_unchanged=True)
+        self.assertFalse(game.clearing_rows)
+        spawn_x = game.current_piece.x
+
+        # Very next active step should fire charged DAS and move left immediately!
+        moved = game.step(16, skip_unchanged=True)
+        self.assertNotEqual(moved, {"unchanged": True})
+        self.assertLess(game.current_piece.x, spawn_x)
+
 
 class TestStage21WebBundleAndWorkflow(unittest.TestCase):
     def test_build_gh_pages_creates_self_contained_pyodide_bundle(self):

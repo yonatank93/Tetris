@@ -475,7 +475,18 @@ def main(win, audio_manager=None, settings=None):
                     settings.ghost_piece = toggle_ghost_piece()
                     continue
 
-                if paused or clearing_rows:
+                if paused:
+                    continue
+
+                if clearing_rows:
+                    if settings.matches("move_left", event.key):
+                        left_repeat.press()
+                        right_repeat.release()
+                    elif settings.matches("move_right", event.key):
+                        right_repeat.press()
+                        left_repeat.release()
+                    elif settings.matches("soft_drop", event.key):
+                        down_repeat.press()
                     continue
 
                 if settings.matches("move_left", event.key):
@@ -522,6 +533,9 @@ def main(win, audio_manager=None, settings=None):
 
         if clearing_rows:
             if not paused:
+                left_repeat.charge(dt)
+                right_repeat.charge(dt)
+                down_repeat.charge(dt)
                 clear_anim_elapsed += dt
                 if clear_anim_elapsed >= LINE_CLEAR_ANIM_DURATION_MS:
                     _finish_row_clear(clearing_rows)

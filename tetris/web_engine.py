@@ -199,7 +199,19 @@ class WebTetrisGame:
         if action == "toggle_ghost":
             return self.set_options(ghost_piece=not self.ghost_piece)
 
-        if self.paused or self.game_over or self.clearing_rows or self.current_piece is None:
+        if self.paused or self.game_over:
+            return self.get_state()
+
+        # Charge held directional keys during line-clear animation (DAS buffering)
+        if self.clearing_rows or self.current_piece is None:
+            if action == "move_left":
+                self.left_repeat.press()
+                self.right_repeat.release()
+            elif action == "move_right":
+                self.right_repeat.press()
+                self.left_repeat.release()
+            elif action == "soft_drop":
+                self.down_repeat.press()
             return self.get_state()
 
         grid = engine.create_grid(self.locked_positions)
@@ -245,12 +257,15 @@ class WebTetrisGame:
         elif action == "soft_drop":
             self.down_repeat.release()
 
-    def step(self, dt_ms):
+    def step(self, dt_ms, skip_unchanged=False):
         dt = max(0.0, min(250.0, float(dt_ms)))
         if self.paused or self.game_over:
-            return self.get_state()
+            return {"unchanged": True} if skip_unchanged else self.get_state()
 
         if self.clearing_rows:
+            self.left_repeat.charge(dt)
+            self.right_repeat.charge(dt)
+            self.down_repeat.charge(dt)
             self.clear_anim_elapsed += dt
             if self.clear_anim_elapsed >= config.LINE_CLEAR_ANIM_DURATION_MS:
                 self._finish_row_clear(self.clearing_rows)
@@ -262,8 +277,9 @@ class WebTetrisGame:
             return self.get_state()
 
         if self.current_piece is None:
-            return self.get_state()
+            return {"unchanged": True} if skip_unchanged else self.get_state()
 
+        changed = False
         grid = engine.create_grid(self.locked_positions)
 
         self.fall_time += dt
@@ -275,22 +291,29 @@ class WebTetrisGame:
             ):
                 self._lock_current_piece()
                 return self.get_state()
+            changed = True
 
         for _ in range(self.left_repeat.update(dt)):
             if engine.try_move_piece(self.current_piece, grid, dx=-1):
                 self._events.append("move")
+                changed = True
         for _ in range(self.right_repeat.update(dt)):
             if engine.try_move_piece(self.current_piece, grid, dx=1):
                 self._events.append("move")
+                changed = True
         for _ in range(self.down_repeat.update(dt)):
             if engine.try_move_piece(self.current_piece, grid, dy=1):
                 self.score += config.SOFT_DROP_POINTS_PER_CELL
                 self.high_score = max(self.high_score, self.score)
                 self.fall_time = 0.0
+                changed = True
             elif self.current_piece.y >= 0:
                 self._lock_current_piece()
+                changed = True
                 break
 
+        if skip_unchanged and not changed and not self._events:
+            return {"unchanged": True}
         return self.get_state()
 
     def get_state(self):
@@ -359,7 +382,12 @@ def dispatch(command, payload_json=""):
         return json.dumps(_GAME_INSTANCE.get_state())
 
     if command == "step":
-        return json.dumps(_GAME_INSTANCE.step(data.get("dt", 16.0)))
+        return json.dumps(
+            _GAME_INSTANCE.step(
+                data.get("dt", 16.0),
+                skip_unchanged=bool(data.get("skip_unchanged", False)),
+            )
+        )
     if command == "press":
         return json.dumps(_GAME_INSTANCE.press(data.get("action", "")))
     if command == "release":

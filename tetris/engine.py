@@ -26,14 +26,11 @@ class Piece(object):
 
 
 def create_grid(locked_pos=None):
-    if locked_pos is None:
-        locked_pos = {}
     grid = [[(0, 0, 0) for _ in range(10)] for _ in range(20)]
-
-    for i in range(len(grid)):
-        for j in range(len(grid[i])):
-            if (j, i) in locked_pos:
-                grid[i][j] = locked_pos[(j, i)]
+    if locked_pos:
+        for (x, y), color in locked_pos.items():
+            if 0 <= y < 20 and 0 <= x < 10:
+                grid[y][x] = color
     return grid
 
 
@@ -130,6 +127,14 @@ class KeyRepeat:
         self.elapsed_ms = 0
         self.repeating = False
         self.just_pressed = False
+
+    def charge(self, dt_ms):
+        """Charge DAS delay while clearing rows so held keys fire on spawn."""
+        if not self.active:
+            return
+        self.just_pressed = False
+        if not self.repeating:
+            self.elapsed_ms = min(self.delay_ms, self.elapsed_ms + dt_ms)
 
     def update(self, dt_ms):
         if not self.active:
