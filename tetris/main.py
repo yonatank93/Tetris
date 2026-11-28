@@ -69,7 +69,6 @@ try:
         get_piece_color,
         get_shape,
         hard_drop,
-        hold_current_piece,
         remove_and_shift_rows,
         reset_bag,
         try_move_piece,
@@ -84,7 +83,6 @@ try:
         draw_centered_text,
         draw_controls_guide,
         draw_grid,
-        draw_hold_piece,
         draw_main_menu,
         draw_next_shape,
         draw_next_shapes,
@@ -165,7 +163,6 @@ except ImportError:
         get_piece_color,
         get_shape,
         hard_drop,
-        hold_current_piece,
         remove_and_shift_rows,
         reset_bag,
         try_move_piece,
@@ -180,7 +177,6 @@ except ImportError:
         draw_centered_text,
         draw_controls_guide,
         draw_grid,
-        draw_hold_piece,
         draw_main_menu,
         draw_next_shape,
         draw_next_shapes,
@@ -209,19 +205,13 @@ def is_quit_shortcut(event, allow_plain_q=False):
     return allow_plain_q
 
 
-def toggle_color_mode(
-    current_piece, next_pieces, locked_positions=None, held_piece=None
-):
+def toggle_color_mode(current_piece, next_pieces, locked_positions=None):
     global USE_UNIFORM_PIECE_COLOR
     USE_UNIFORM_PIECE_COLOR = not USE_UNIFORM_PIECE_COLOR
     config.USE_UNIFORM_PIECE_COLOR = USE_UNIFORM_PIECE_COLOR
     if current_piece is not None:
         current_piece.color = get_piece_color(
             current_piece.shape, use_uniform=USE_UNIFORM_PIECE_COLOR
-        )
-    if held_piece is not None:
-        held_piece.color = get_piece_color(
-            held_piece.shape, use_uniform=USE_UNIFORM_PIECE_COLOR
         )
     for piece in next_pieces:
         piece.color = get_piece_color(piece.shape, use_uniform=USE_UNIFORM_PIECE_COLOR)
@@ -255,14 +245,10 @@ def _apply_settings_to_globals(settings):
     config.GHOST_PIECE_ENABLED = settings.ghost_piece
 
 
-def _recolor_active_pieces(current_piece, next_pieces, locked_positions, held_piece):
+def _recolor_active_pieces(current_piece, next_pieces, locked_positions):
     if current_piece is not None:
         current_piece.color = get_piece_color(
             current_piece.shape, use_uniform=USE_UNIFORM_PIECE_COLOR
-        )
-    if held_piece is not None:
-        held_piece.color = get_piece_color(
-            held_piece.shape, use_uniform=USE_UNIFORM_PIECE_COLOR
         )
     for piece in next_pieces:
         piece.color = get_piece_color(piece.shape, use_uniform=USE_UNIFORM_PIECE_COLOR)
@@ -305,8 +291,6 @@ def main(win, audio_manager=None, settings=None):
     clear_anim_elapsed = 0
     current_piece = get_shape()
     next_pieces = create_next_pieces()
-    held_piece = None
-    can_hold = True
     clock = pygame.time.Clock()
     fall_time = 0
     lines_cleared = 0
@@ -324,7 +308,7 @@ def main(win, audio_manager=None, settings=None):
 
     def _reset_round():
         nonlocal last_score, locked_positions, grid, current_piece, next_pieces
-        nonlocal held_piece, can_hold, change_piece, paused, pause_selected
+        nonlocal change_piece, paused, pause_selected
         nonlocal clearing_rows, clear_anim_elapsed, fall_time
         nonlocal lines_cleared, level, fall_speed, score
         if score > last_score:
@@ -335,8 +319,6 @@ def main(win, audio_manager=None, settings=None):
         grid = create_grid(locked_positions)
         current_piece = get_shape()
         next_pieces = create_next_pieces()
-        held_piece = None
-        can_hold = True
         change_piece = False
         paused = False
         pause_selected = 0
@@ -433,7 +415,6 @@ def main(win, audio_manager=None, settings=None):
                                 current_piece,
                                 next_pieces,
                                 locked_positions,
-                                held_piece,
                             )
                         elif choice == "Main Menu":
                             if score > last_score:
@@ -474,7 +455,7 @@ def main(win, audio_manager=None, settings=None):
 
                 if settings.matches("toggle_colors", event.key):
                     settings.use_uniform_piece_color = toggle_color_mode(
-                        current_piece, next_pieces, locked_positions, held_piece
+                        current_piece, next_pieces, locked_positions
                     )
                     continue
 
@@ -486,7 +467,6 @@ def main(win, audio_manager=None, settings=None):
                         clearing_rows = []
                         clear_anim_elapsed = 0
                         current_piece = pop_next_piece(next_pieces)
-                        can_hold = True
                         fall_time = 0
                         grid = create_grid(locked_positions)
                     continue
@@ -528,19 +508,6 @@ def main(win, audio_manager=None, settings=None):
                     fall_time = 0
                     change_piece = True
                     down_repeat.release()
-                elif settings.matches("hold", event.key) or event.key == pygame.K_RSHIFT:
-                    current_piece, held_piece, swapped = hold_current_piece(
-                        current_piece,
-                        held_piece,
-                        next_pieces,
-                        can_hold,
-                        shape_fn=get_shape,
-                    )
-                    if swapped:
-                        _play_sfx("hold")
-                        can_hold = False
-                        fall_time = 0
-                        down_repeat.release()
 
             elif event.type == pygame.KEYUP:
                 if settings.matches("move_left", event.key):
@@ -561,7 +528,6 @@ def main(win, audio_manager=None, settings=None):
                     clearing_rows = []
                     clear_anim_elapsed = 0
                     current_piece = pop_next_piece(next_pieces)
-                    can_hold = True
                     fall_time = 0
                     grid = create_grid(locked_positions)
 
@@ -621,7 +587,6 @@ def main(win, audio_manager=None, settings=None):
                 else:
                     _finish_row_clear(full_rows)
                     current_piece = pop_next_piece(next_pieces)
-                    can_hold = True
 
         draw_window(
             win,
@@ -637,7 +602,6 @@ def main(win, audio_manager=None, settings=None):
             settings=settings,
             muted=settings.muted,
         )
-        draw_hold_piece(held_piece, win, can_hold=can_hold)
         draw_next_shapes(next_pieces, win)
         if paused:
             draw_pause_overlay(win, selected_index=pause_selected)

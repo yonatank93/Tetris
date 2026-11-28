@@ -110,20 +110,6 @@ def pop_next_piece(next_pieces, shape_fn=None):
     return piece
 
 
-def hold_current_piece(
-    current_piece, held_piece, next_pieces, can_hold, shape_fn=None
-):
-    if not can_hold or current_piece is None:
-        return current_piece, held_piece, False
-
-    new_held = Piece(5, 0, current_piece.shape)
-    if held_piece is None:
-        new_current = pop_next_piece(next_pieces, shape_fn=shape_fn)
-    else:
-        new_current = Piece(5, 0, held_piece.shape)
-    return new_current, new_held, True
-
-
 class KeyRepeat:
     def __init__(self, delay_ms, interval_ms):
         self.delay_ms = delay_ms

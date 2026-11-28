@@ -70,8 +70,6 @@ class WebTetrisGame:
         self.next_pieces = [
             self._spawn_piece() for _ in range(config.NEXT_PIECES_COUNT)
         ]
-        self.held_piece = None
-        self.can_hold = True
         self.score = 0
         self.lines_cleared = 0
         self.level = engine.calculate_level(0)
@@ -95,10 +93,6 @@ class WebTetrisGame:
         if self.current_piece is not None:
             self.current_piece.color = engine.get_piece_color(
                 self.current_piece.shape, use_uniform=self.use_uniform_piece_color
-            )
-        if self.held_piece is not None:
-            self.held_piece.color = engine.get_piece_color(
-                self.held_piece.shape, use_uniform=self.use_uniform_piece_color
             )
         for piece in self.next_pieces:
             piece.color = engine.get_piece_color(
@@ -146,7 +140,6 @@ class WebTetrisGame:
                 self.clearing_rows = []
                 self.clear_anim_elapsed = 0.0
                 self.current_piece = self._pop_next()
-                self.can_hold = True
                 self.fall_time = 0.0
         if ghost_piece is not None:
             self.ghost_piece = bool(ghost_piece)
@@ -178,7 +171,6 @@ class WebTetrisGame:
         else:
             self._finish_row_clear(full_rows)
             self.current_piece = self._pop_next()
-            self.can_hold = True
             self._check_game_over()
 
     def _check_game_over(self):
@@ -242,27 +234,6 @@ class WebTetrisGame:
             self._events.append("hard_drop")
             self.down_repeat.release()
             self._lock_current_piece()
-        elif action == "hold":
-            new_cur, new_held, swapped = engine.hold_current_piece(
-                self.current_piece,
-                self.held_piece,
-                self.next_pieces,
-                self.can_hold,
-                shape_fn=self._spawn_piece,
-            )
-            if swapped:
-                new_cur.color = engine.get_piece_color(
-                    new_cur.shape, use_uniform=self.use_uniform_piece_color
-                )
-                new_held.color = engine.get_piece_color(
-                    new_held.shape, use_uniform=self.use_uniform_piece_color
-                )
-                self.current_piece = new_cur
-                self.held_piece = new_held
-                self.can_hold = False
-                self.fall_time = 0.0
-                self.down_repeat.release()
-                self._events.append("hold")
 
         return self.get_state()
 
@@ -286,7 +257,6 @@ class WebTetrisGame:
                 self.clearing_rows = []
                 self.clear_anim_elapsed = 0.0
                 self.current_piece = self._pop_next()
-                self.can_hold = True
                 self.fall_time = 0.0
                 self._check_game_over()
             return self.get_state()
@@ -355,8 +325,6 @@ class WebTetrisGame:
             "grid": serialized_grid,
             "ghost": ghost,
             "ghost_color": ghost_color,
-            "hold": _serialize_preview_piece(self.held_piece),
-            "can_hold": self.can_hold,
             "next_pieces": [
                 _serialize_preview_piece(p) for p in self.next_pieces
             ],

@@ -26,7 +26,6 @@
     rotate_cw: ["ArrowUp", "KeyW"],
     rotate_ccw: ["KeyZ", null],
     hard_drop: ["Space", null],
-    hold: ["ShiftLeft", "KeyH"],
     pause: ["KeyP", "Escape"],
     restart: ["KeyR", null],
     toggle_colors: ["KeyC", null],
@@ -42,7 +41,6 @@
     rotate_cw: "Rotate CW",
     rotate_ccw: "Rotate CCW",
     hard_drop: "Hard Drop",
-    hold: "Hold Piece",
     pause: "Pause",
     restart: "Restart",
     toggle_colors: "Colors",
@@ -150,11 +148,7 @@
 
   function matchesAction(settings, action, code) {
     const pair = settings.keybinds[action] || [];
-    if (pair.includes(code)) return true;
-    if (action === "hold" && code === "ShiftRight" && pair.includes("ShiftLeft")) {
-      return true;
-    }
-    return false;
+    return pair.includes(code);
   }
 
   // DOM elements
@@ -500,32 +494,20 @@
     // Center playfield (300x600 -> 55.6% of total width for large mobile blocks!)
     drawPlayfield(s, topX, topY);
 
-    // Compact right column (420..540): HOLD + 3 NEXT
+    // Compact right column (420..540): 3 NEXT pieces cleanly spaced
     const rightX = topX + PLAY_W;
     const rightCx = rightX + (MOBILE_W - rightX) / 2;
 
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
-    ctx.font = "700 15px 'Segoe UI', system-ui, sans-serif";
-    ctx.fillStyle = s.can_hold ? "#ffffff" : "#787878";
-    ctx.fillText("HOLD", rightCx, topY + 14);
-
-    const holdW = 92;
-    const holdH = 78;
-    const holdX = Math.round(rightCx - holdW / 2);
-    const holdY = topY + 38;
-    ctx.strokeStyle = s.can_hold ? "#6e6e6e" : "#444444";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(holdX, holdY, holdW, holdH);
-    drawPreviewPiece(s.hold, rightCx, holdY, 16, holdH, !s.can_hold);
-
+    ctx.font = "700 16px 'Segoe UI', system-ui, sans-serif";
     ctx.fillStyle = "#ffffff";
-    ctx.fillText("NEXT", rightCx, topY + 146);
+    ctx.fillText("NEXT", rightCx, topY + 24);
 
-    const slotStart = topY + 174;
-    const slotH = 104;
+    const slotStart = topY + 62;
+    const slotH = 148;
     (s.next_pieces || []).forEach((piece, idx) => {
-      drawPreviewPiece(piece, rightCx, slotStart + idx * slotH, 16, slotH, false);
+      drawPreviewPiece(piece, rightCx, slotStart + idx * slotH, 18, slotH, false);
     });
   }
 
@@ -593,7 +575,6 @@
       [formatPair(settings.keybinds.rotate_cw), "Rotate CW"],
       [formatPair(settings.keybinds.rotate_ccw), "Rotate CCW"],
       [formatPair(settings.keybinds.hard_drop), "Hard Drop"],
-      [formatPair(settings.keybinds.hold), "Hold"],
       [formatPair(settings.keybinds.pause), "Pause"],
       [formatPair(settings.keybinds.restart), "Restart"],
       [formatPair(settings.keybinds.toggle_colors), "Colors"],
@@ -616,31 +597,19 @@
 
     drawPlayfield(s, topX, topY);
 
-    // Right sidebar: Hold + Next Shapes
+    // Right sidebar: Next Shapes
     const rightX = topX + PLAY_W;
     const rightCx = rightX + (DESKTOP_W - rightX) / 2;
 
     ctx.textAlign = "center";
-    ctx.font = "600 22px 'Segoe UI', system-ui, sans-serif";
-    ctx.fillStyle = s.can_hold ? "#ffffff" : "#8c8c8c";
-    ctx.fillText("Hold", rightCx, topY + 18);
-
-    const holdBoxW = 140;
-    const holdBoxH = 105;
-    const holdBoxX = Math.round(rightCx - holdBoxW / 2);
-    const holdBoxY = topY + 52;
-    ctx.strokeStyle = s.can_hold ? "#6e6e6e" : "#444444";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(holdBoxX, holdBoxY, holdBoxW, holdBoxH);
-    drawPreviewPiece(s.hold, rightCx, holdBoxY, 22, holdBoxH, !s.can_hold);
-
+    ctx.font = "600 24px 'Segoe UI', system-ui, sans-serif";
     ctx.fillStyle = "#ffffff";
-    ctx.fillText("Next Shapes", rightCx, topY + 182);
+    ctx.fillText("Next Shapes", rightCx, topY + 40);
 
-    const slotTopStart = topY + 220;
-    const slotH = 115;
+    const slotTopStart = topY + 86;
+    const slotH = 130;
     (s.next_pieces || []).forEach((piece, idx) => {
-      drawPreviewPiece(piece, rightCx, slotTopStart + idx * slotH, 22, slotH, false);
+      drawPreviewPiece(piece, rightCx, slotTopStart + idx * slotH, 24, slotH, false);
     });
   }
 
@@ -650,8 +619,6 @@
       grid: Array.from({ length: 20 }, () => Array(10).fill(null)),
       ghost: [],
       ghost_color: null,
-      hold: null,
-      can_hold: true,
       next_pieces: [],
       score: 0,
       high_score: loadHighScore(),
@@ -847,7 +814,6 @@
       "rotate_cw",
       "rotate_ccw",
       "hard_drop",
-      "hold",
     ];
     for (const action of playActions) {
       if (matchesAction(settings, action, event.code)) {

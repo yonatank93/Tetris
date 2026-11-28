@@ -53,10 +53,8 @@ SOFT_DROP_POINTS_PER_CELL = 1
 HARD_DROP_POINTS_PER_CELL = 2
 
 NEXT_PIECES_COUNT = 3
-PREVIEW_BLOCK_SIZE = 22
-PREVIEW_SLOT_HEIGHT = 115
-HOLD_BOX_WIDTH = 140
-HOLD_BOX_HEIGHT = 105
+PREVIEW_BLOCK_SIZE = 24
+PREVIEW_SLOT_HEIGHT = 130
 
 if pygame is not None:
     PAUSE_KEYS = (pygame.K_p, pygame.K_ESCAPE)
@@ -81,7 +79,6 @@ DEFAULT_KEYBINDS = {
     "rotate_cw": ["up", "w"],
     "rotate_ccw": ["z", None],
     "hard_drop": ["space", None],
-    "hold": ["left shift", "h"],
     "pause": ["p", "escape"],
     "restart": ["r", None],
     "toggle_colors": ["c", None],
@@ -97,7 +94,6 @@ ACTION_LABELS = {
     "rotate_cw": "Rotate CW",
     "rotate_ccw": "Rotate CCW",
     "hard_drop": "Hard Drop",
-    "hold": "Hold Piece",
     "pause": "Pause",
     "restart": "Restart",
     "toggle_colors": "Colors",

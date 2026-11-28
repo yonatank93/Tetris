@@ -235,7 +235,6 @@
       const patterns = {
         move: { type: "square", steps: [[320, 0.028]] },
         rotate: { type: "square", steps: [[440, 0.025], [620, 0.03]] },
-        hold: { type: "triangle", steps: [[392, 0.03], [523.25, 0.045]] },
         hard_drop: { type: "square", steps: [[240, 0.025], [140, 0.04], [90, 0.04]] },
         line_clear: { type: "square", steps: [[523.25, 0.055], [659.25, 0.055], [783.99, 0.09]] },
         tetris_clear: {

@@ -197,9 +197,6 @@ def generate_sfx_wavs():
         "rotate": _render_tone_steps(
             [(440.0, 0.025), (620.0, 0.03)], waveform="pulse25", amplitude=4800
         ),
-        "hold": _render_tone_steps(
-            [(392.0, 0.03), (523.25, 0.045)], waveform="triangle", amplitude=5500
-        ),
         "hard_drop": _render_tone_steps(
             [(240.0, 0.025), (140.0, 0.045), (90.0, 0.04)],
             waveform="square",

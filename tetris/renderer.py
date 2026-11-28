@@ -15,7 +15,6 @@ CONTROLS_GUIDE = [
     ("Up / W", "Rotate CW"),
     ("Z", "Rotate CCW"),
     ("Space", "Hard Drop"),
-    ("Shift / H", "Hold"),
     ("P / Esc", "Pause"),
     ("R", "Restart"),
     ("C", "Colors"),
@@ -154,52 +153,8 @@ def draw_next_shape(shape, surface):
     return heading_rect, preview_rects
 
 
-def draw_hold_piece(held_piece, surface, can_hold=True):
-    font = get_font(24)
-    right_panel_x = config.top_left_x + config.play_width
-    right_panel_center_x = right_panel_x + (config.screen_width - right_panel_x) / 2
-
-    heading_rect = draw_centered_text(
-        surface,
-        "Hold",
-        font,
-        (255, 255, 255) if can_hold else (140, 140, 140),
-        right_panel_center_x,
-        config.top_left_y + 18,
-    )
-
-    box_rect = pygame.Rect(
-        int(right_panel_center_x - config.HOLD_BOX_WIDTH / 2),
-        heading_rect.bottom + 8,
-        config.HOLD_BOX_WIDTH,
-        config.HOLD_BOX_HEIGHT,
-    )
-    border_color = (110, 110, 110) if can_hold else (70, 70, 70)
-    pygame.draw.rect(surface, border_color, box_rect, 2)
-
-    preview_rects = []
-    if held_piece is not None:
-        preview_rects = get_shape_preview_rects(
-            held_piece,
-            right_panel_center_x,
-            box_rect.top,
-            cell_size=config.PREVIEW_BLOCK_SIZE,
-            slot_height=box_rect.height,
-        )
-        color = (
-            held_piece.color
-            if can_hold
-            else tuple(max(40, c // 2) for c in held_piece.color)
-        )
-        outline = config.BLOCK_OUTLINE_COLOR if can_hold else (130, 130, 130)
-        for rect in preview_rects:
-            draw_block(surface, color, rect, outline_color=outline)
-
-    return heading_rect, box_rect, preview_rects
-
-
 def draw_next_shapes(next_pieces, surface):
-    font = get_font(24)
+    font = get_font(28)
     right_panel_x = config.top_left_x + config.play_width
     right_panel_center_x = right_panel_x + (config.screen_width - right_panel_x) / 2
 
@@ -209,10 +164,10 @@ def draw_next_shapes(next_pieces, surface):
         font,
         (255, 255, 255),
         right_panel_center_x,
-        config.top_left_y + 180,
+        config.top_left_y + 40,
     )
 
-    slots_top = heading_rect.bottom + 10
+    slots_top = heading_rect.bottom + 15
     all_preview_rects = []
     for idx, shape in enumerate(next_pieces):
         slot_top = slots_top + idx * config.PREVIEW_SLOT_HEIGHT
@@ -280,7 +235,6 @@ def _build_controls_rows(
             (settings.format_keybind("rotate_cw"), "Rotate CW"),
             (settings.format_keybind("rotate_ccw"), "Rotate CCW"),
             (settings.format_keybind("hard_drop"), "Hard Drop"),
-            (settings.format_keybind("hold"), "Hold"),
             (settings.format_keybind("pause"), "Pause"),
             (settings.format_keybind("restart"), "Restart"),
             (settings.format_keybind("toggle_colors"), "Colors"),
